@@ -139,6 +139,14 @@ export function eventOrderCount(id: string): number {
 	return n;
 }
 
+/** Every order an event has, cancelled ones too. */
+export function eventOrderTotal(id: string): number {
+	const { n } = getDb()
+		.query("SELECT COUNT(*) AS n FROM orders WHERE event_id = $id")
+		.get({ id }) as { n: number };
+	return n;
+}
+
 /** Each event's counted orders, by id. */
 export function eventOrderCounts(): Record<string, number> {
 	const rows = getDb()

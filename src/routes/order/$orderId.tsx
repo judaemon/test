@@ -159,7 +159,7 @@ function OrderConfirmation() {
 						</Show>
 						<Link
 							to="/pay/$orderNumber"
-							params={{ orderNumber: order().number }}
+							params={{ orderNumber: order().payKey }}
 							class={`${pillPrimary} mt-4 w-auto px-8`}
 						>
 							Pay for this order
@@ -170,7 +170,7 @@ function OrderConfirmation() {
 								<Link
 									to="/sign-in"
 									search={{
-										redirect: `/pay/${order().number}`,
+										redirect: `/pay/${order().payKey}`,
 									}}
 									class="font-medium underline underline-offset-2"
 								>

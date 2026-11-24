@@ -151,7 +151,7 @@ function PayForm(props: { order: PayableOrder }) {
 			"referenceNumber",
 		);
 		const body = new FormData();
-		body.set("number", props.order.number);
+		body.set("number", props.order.payKey);
 		body.set("method", method() ?? "");
 		body.set("referenceNumber", typeof reference === "string" ? reference : "");
 		const screenshot = proof()?.file;
@@ -167,7 +167,7 @@ function PayForm(props: { order: PayableOrder }) {
 			}
 			await navigate({
 				to: "/pay/$orderNumber",
-				params: { orderNumber: props.order.number },
+				params: { orderNumber: props.order.payKey },
 				search: { submitted: true },
 				replace: true,
 			});
@@ -209,7 +209,7 @@ function PayForm(props: { order: PayableOrder }) {
 					>
 						<div class="mt-3 rounded-2xl bg-white p-4 text-petal-900">
 							<OrderEmailCheck
-								number={props.order.number}
+								number={props.order.payKey}
 								onCancel={() => setEditing(false)}
 								onConfirmed={(orderId) =>
 									navigate({ to: "/order/$orderId/edit", params: { orderId } })

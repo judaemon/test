@@ -81,6 +81,11 @@ export function writeOrderLog(
 
 export interface OrderLogQuery {
 	orderId?: string;
+	/**
+	 * Only this event's orders (null: those placed with no event current).
+	 * Left out: every order's.
+	 */
+	eventId?: string | null;
 	/** Only this person's changes, by the name shown. */
 	actor?: string;
 	page?: number;
@@ -92,12 +97,20 @@ export function listOrderLog(query: OrderLogQuery = {}) {
 	const pageSize = Math.min(Math.max(query.pageSize ?? 50, 1), 200);
 	const page = Math.max(query.page ?? 1, 1);
 	const where: string[] = [];
-	const params: Record<string, string | number> = {};
+	const params: Record<string, string | number | null> = {};
 	if (query.orderId) {
 		where.push("l.order_id = $orderId");
 		params.orderId = query.orderId;
 	}
+	// A deleted order's changes stay with orders placed with no event.
+	if (query.eventId !== undefined) {
+		where.push(
+			"(SELECT event_id FROM orders WHERE id = l.order_id) IS $eventId",
+		);
+		params.eventId = query.eventId;
+	}
 	const scope = where.length ? `WHERE ${where.join(" AND ")}` : "";
+	const scopeParams = { ...params };
 	if (query.actor) {
 		where.push("l.actor_name = $actor");
 		params.actor = query.actor;
@@ -109,7 +122,7 @@ export function listOrderLog(query: OrderLogQuery = {}) {
 		.get(params) as { n: number };
 	const rows = db
 		.query(
-			`SELECT l.*, o.number AS order_number FROM order_log l
+			`SELECT l.*, coalesce(o.event_number, o.number) AS order_number FROM order_log l
 			 LEFT JOIN orders o ON o.id = l.order_id
 			 ${filter} ORDER BY l.id DESC LIMIT $limit OFFSET $offset`,
 		)
@@ -124,7 +137,7 @@ export function listOrderLog(query: OrderLogQuery = {}) {
 				`SELECT DISTINCT l.actor_name AS name FROM order_log l ${scope}
 				 ORDER BY l.actor_name`,
 			)
-			.all(query.orderId ? { orderId: query.orderId } : {}) as {
+			.all(scopeParams) as {
 			name: string;
 		}[]
 	).map((row) => row.name);

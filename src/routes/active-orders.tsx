@@ -290,7 +290,7 @@ function OrderCard(props: { order: ActiveOrder }) {
 					onClick={() =>
 						navigate({
 							to: "/pay/$orderNumber",
-							params: { orderNumber: order().number },
+							params: { orderNumber: order().payKey },
 						})
 					}
 					aria-label={`${ORDER_STATUS_LABELS[order().status]}: pay for order ${order().number}`}
@@ -325,7 +325,7 @@ function OrderCard(props: { order: ActiveOrder }) {
 					>
 						<div class="mt-3">
 							<OrderEmailCheck
-								number={order().number}
+								number={order().payKey}
 								onCancel={() => setEditing(false)}
 								onConfirmed={(orderId) =>
 									navigate({

@@ -54,9 +54,11 @@ import {
 	createOrder,
 	findOrders,
 	getOrderById,
-	getOrderByNumber,
+	getOrderByPayKey,
+	isPayKey,
 	type NewOrder,
 	OrderRuleError,
+	orderPayKey,
 	submitPayment,
 	toCustomerOrder,
 	updateCustomerOrder,
@@ -362,7 +364,7 @@ export const confirmOrderEmail = createServerFn({ method: "POST" })
 		const number = source.number;
 		return {
 			id: typeof source.id === "string" ? source.id : undefined,
-			number: isOrderNumber(number) ? number : undefined,
+			number: isPayKey(number) ? number : undefined,
 			email: typeof source.email === "string" ? source.email.slice(0, 254) : "",
 		};
 	})
@@ -376,7 +378,7 @@ export const confirmOrderEmail = createServerFn({ method: "POST" })
 			const order = data.id
 				? getOrderById(data.id)
 				: data.number
-					? getOrderByNumber(data.number)
+					? getOrderByPayKey(data.number, data.email)
 					: undefined;
 			if (!order) return { ok: false, message: "Order not found." };
 			const state = orderEditState(order);
@@ -537,6 +539,7 @@ export const findOrdersFn = createServerFn({ method: "GET" })
 	.handler(async ({ data }): Promise<ActiveOrder[]> => {
 		const rows = findOrders(data).map((order) => ({
 			number: order.number,
+			payKey: orderPayKey(order),
 			createdAt: order.createdAt,
 			className: order.details.className,
 			company: order.details.company,
@@ -584,6 +587,8 @@ function claimsOrder(order: Order, viewerName: string) {
 
 export interface PayableOrder {
 	number: string;
+	/** What its /pay link and payment form carry; see `orderPayKey`. */
+	payKey: string;
 	total: number;
 	currency: string;
 	items: string[];
@@ -613,24 +618,22 @@ const qrAccountsFor = (order: Parameters<typeof orderPaymentMethods>[0]) => {
 	);
 };
 
-const isOrderNumber = (value: unknown): value is string =>
-	typeof value === "string" && /^\d{1,9}$/.test(value);
-
 /**
  * Anyone who finds an order can send a payment for it: staff check every
  * reference number against the money received before it counts.
  */
 export const getPayableOrder = createServerFn({ method: "GET" })
 	.validator((number: unknown) => {
-		if (!isOrderNumber(number)) throw new Error("Invalid order number");
+		if (!isPayKey(number)) throw new Error("Invalid order number");
 		return number;
 	})
 	.handler(async ({ data }): Promise<PayableOrder | null> => {
-		const order = getOrderByNumber(data);
+		const order = getOrderByPayKey(data);
 		if (!order || order.stage === "cancelled") return null;
 		const due = order.stage === "new" && isPaymentDue(order.payment.status);
 		return {
 			number: order.number,
+			payKey: orderPayKey(order),
 			total: order.total,
 			currency: order.currency,
 			items: order.lines.map((line) => `${line.quantity} × ${lineName(line)}`),
@@ -653,7 +656,7 @@ export const submitOrderPayment = createServerFn({ method: "POST" })
 	.validator((input: unknown) => {
 		if (!(input instanceof FormData)) throw new Error("Expected form data");
 		const number = input.get("number");
-		if (!isOrderNumber(number)) throw new Error("Invalid order number");
+		if (!isPayKey(number)) throw new Error("Invalid order number");
 		const text = (key: string) => {
 			const value = input.get(key);
 			return typeof value === "string" ? value : "";
@@ -667,7 +670,7 @@ export const submitOrderPayment = createServerFn({ method: "POST" })
 		};
 	})
 	.handler(async ({ data }): Promise<SubmitPaymentResult> => {
-		const order = getOrderByNumber(data.number);
+		const order = getOrderByPayKey(data.number);
 		if (!order) return { ok: false, message: "Order not found." };
 		const account = qrAccountsFor(order).find((a) => a.method === data.method);
 		if (!account)

@@ -76,9 +76,11 @@ interface Row {
 /** Both logs as one, with the same columns. */
 const BOTH = `
 	SELECT 'o' AS src, l.id, l.at, l.actor_type, l.actor_name, l.actor_id, l.source,
-	  'orders' AS area, l.order_id AS item_id, o.number AS item_name, l.action,
+	  'orders' AS area, l.order_id AS item_id,
+	  CAST(coalesce(o.event_number, o.number) AS TEXT) AS item_name, l.action,
 	  l.field, l.about, l.from_value, l.to_value, l.reason
 	FROM order_log l LEFT JOIN orders o ON o.id = l.order_id
+	WHERE $allEvents OR o.event_id IS $eventId
 	UNION ALL
 	SELECT 'a', id, at, actor_type, actor_name, actor_id, source, area, entity_id,
 	  entity_name, action, field, about, from_value, to_value, NULL
@@ -122,6 +124,11 @@ function toEntry(row: Row): LogEntry {
 }
 
 export interface LogQuery {
+	/**
+	 * Orders' changes for this event only (null: orders placed with no event
+	 * current). Left out: every order's. Other changes always show.
+	 */
+	eventId?: string | null;
 	area?: LogArea;
 	/** One order, wrapper, supplier or arrangement, by id (with `area`). */
 	itemId?: string;
@@ -146,7 +153,10 @@ export function listLogs(query: LogQuery = {}) {
 	const pageSize = Math.min(Math.max(query.pageSize ?? 50, 1), 200);
 	const page = Math.max(query.page ?? 1, 1);
 	const scope: string[] = [];
-	const params: Record<string, string | number> = {};
+	const params: Record<string, string | number | null> = {
+		allEvents: query.eventId === undefined ? 1 : 0,
+		eventId: query.eventId ?? null,
+	};
 	if (query.area) {
 		scope.push("area = $area");
 		params.area = query.area;

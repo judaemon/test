@@ -1,0 +1,91 @@
+import { getCookie, setCookie } from "@tanstack/solid-start/server";
+
+import { type ShopEvent, sortEvents } from "~/lib/events";
+import { getDb } from "./db";
+import { getDeliveryDates } from "./delivery-dates-repo";
+import { eventOrderCounts, getEvent, listEvents } from "./events-repo";
+
+/**
+ * Which event the admin is looking at: orders, reports, cards and florists'
+ * bouquets show only its orders, so a new event starts fresh while the last
+ * one's stay there to look back on. Kept per browser in a cookie.
+ */
+const COOKIE = "oraia-admin-event";
+
+/** The cookie's value for orders placed when no event was current. */
+export const NO_EVENT = "none";
+
+export interface ViewedEvent {
+	/** The event's id; null: orders placed when no event was current. */
+	id: string | null;
+	/** Null with `id` null. */
+	event: ShopEvent | null;
+	/** The staff member picked it, rather than it being the default. */
+	picked: boolean;
+}
+
+/** Orders placed when no event was current. */
+export function eventlessOrderCount(): number {
+	const { n } = getDb()
+		.query(
+			"SELECT COUNT(*) AS n FROM orders WHERE event_id IS NULL AND stage != 'cancelled'",
+		)
+		.get() as { n: number };
+	return n;
+}
+
+function anyEventlessOrders(): boolean {
+	return !!getDb().query("SELECT 1 FROM orders WHERE event_id IS NULL").get();
+}
+
+/**
+ * The event in view: the one picked, if it's still there; else the current
+ * event; else the next upcoming one (a fresh start while it's prepared);
+ * else the latest that's done. No events at all: orders without one.
+ */
+export function viewedEvent(): ViewedEvent {
+	const picked = getCookie(COOKIE);
+	if (picked === NO_EVENT && anyEventlessOrders())
+		return { id: null, event: null, picked: true };
+	if (picked && picked !== NO_EVENT) {
+		const event = getEvent(picked);
+		if (event) return { id: event.id, event, picked: true };
+	}
+	return defaultEvent();
+}
+
+/** The event in view when none is picked, e.g. on a florist's own link. */
+export function defaultEvent(): ViewedEvent {
+	const first = sortEvents(listEvents())[0];
+	return first
+		? { id: first.id, event: first, picked: false }
+		: { id: null, event: null, picked: false };
+}
+
+/** The days to offer for the event in view: its own, or checkout's. */
+export const viewedDeliveryDates = (viewed: ViewedEvent) =>
+	viewed.event?.deliveryDates ?? getDeliveryDates();
+
+/** Remembers the event to look at, for a year; null forgets it. */
+export function setViewedEvent(id: string | null | typeof NO_EVENT) {
+	setCookie(COOKIE, id ?? "", {
+		path: "/",
+		httpOnly: true,
+		sameSite: "lax",
+		secure: process.env.NODE_ENV === "production",
+		maxAge: id ? 60 * 60 * 24 * 365 : 0,
+	});
+}
+
+/** Every event for the picker, with its orders counted, in `sortEvents` order. */
+export function eventsForPicker() {
+	const counts = eventOrderCounts();
+	return sortEvents(listEvents()).map((event) => ({
+		id: event.id,
+		name: event.name,
+		status: event.status,
+		ordersOpenOn: event.ordersOpenOn,
+		deliveryDates: event.deliveryDates,
+		orders: counts[event.id] ?? 0,
+	}));
+}

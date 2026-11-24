@@ -133,7 +133,7 @@ function OrderPrinter() {
 			await print(fresh);
 			const now = new Date();
 			update({
-				last: Math.max(...fresh.map((order) => Number(order.number))),
+				last: Math.max(...fresh.map((order) => order.seq)),
 			});
 			setPrinted((list) =>
 				[

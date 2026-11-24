@@ -17,6 +17,7 @@ import {
 } from "../card-prints-repo";
 import { listOrders } from "../orders-repo";
 import { asRecord, InputError, text } from "../validate";
+import { viewedEvent } from "../viewed-event";
 
 export interface PrintCardsResult {
 	cards: PrintCard[];
@@ -38,7 +39,10 @@ export const listPrintCardsFn = createServerFn({ method: "GET" }).handler(
 			]),
 		);
 		const cards: PrintCard[] = [];
-		for (const order of listOrders({ limit: 100_000 })) {
+		for (const order of listOrders({
+			limit: 100_000,
+			eventId: viewedEvent().id,
+		})) {
 			if (order.stage === "cancelled") continue;
 			const { details } = order;
 			const buyer = details.lastName

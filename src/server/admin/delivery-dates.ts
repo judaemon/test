@@ -48,7 +48,10 @@ export const saveDeliveryDatesFn = createServerFn({ method: "POST" })
 		return saveDeliveryDates(data.dates);
 	});
 
-/** Orders and bouquets booked on each delivery day, cancelled ones aside. */
+/**
+ * The current event's orders and bouquets booked on each delivery day,
+ * cancelled ones aside (with no current event, orders that have none).
+ */
 function bookedByDay(): Record<string, { orders: number; bouquets: number }> {
 	const rows = getDb()
 		.query(
@@ -56,6 +59,7 @@ function bookedByDay(): Record<string, { orders: number; bouquets: number }> {
 			        COALESCE(SUM(json_extract(l.value, '$.quantity')), 0) AS bouquets
 			   FROM orders o LEFT JOIN json_each(o.lines) l
 			  WHERE o.stage != 'cancelled' AND o.delivery_date != ''
+			    AND o.event_id IS (SELECT id FROM events WHERE status = 'current')
 			  GROUP BY o.delivery_date`,
 		)
 		.all() as { day: string; orders: number; bouquets: number }[];

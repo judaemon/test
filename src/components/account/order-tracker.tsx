@@ -299,7 +299,7 @@ export function OrderTracker(props: {
 					<Show when={paymentDue()}>
 						<Link
 							to="/pay/$orderNumber"
-							params={{ orderNumber: order().number }}
+							params={{ orderNumber: order().payKey }}
 							class={cn(pillPrimary, "h-10 w-auto px-5 text-sm")}
 						>
 							Pay now

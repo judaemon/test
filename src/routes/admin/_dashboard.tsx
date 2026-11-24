@@ -21,6 +21,11 @@ import {
 	Show,
 } from "solid-js";
 
+import {
+	EventPicker,
+	showsOneEvent,
+	ViewedEventNotice,
+} from "~/components/admin/event-picker";
 import { type NavItem, visibleNav } from "~/components/admin/nav";
 import { AdminIcons, Avatar, RoleBadges } from "~/components/admin/ui";
 import { FlowerMark, Wordmark } from "~/components/site/brand";
@@ -31,8 +36,9 @@ import {
 } from "~/components/ui/tooltip";
 import { authClient } from "~/lib/auth-client";
 import type { Crumb } from "~/lib/crumbs";
-import type { RoleRef } from "~/lib/permissions";
+import { can, type RoleRef } from "~/lib/permissions";
 import { cn } from "~/lib/utils";
+import { getEventPickerFn } from "~/server/admin/events";
 import { getAdminSession } from "~/server/admin/settings";
 
 export const Route = createFileRoute("/admin/_dashboard")({
@@ -46,6 +52,9 @@ export const Route = createFileRoute("/admin/_dashboard")({
 		}
 		return { user };
 	},
+	// The event in view, for the top bar's picker. Loaded again whenever the
+	// picker switches events (router.invalidate) or a page is opened.
+	loader: () => getEventPickerFn(),
 	head: () => ({
 		meta: [{ title: "ORAIA Admin" }, { name: "robots", content: "noindex" }],
 	}),
@@ -317,6 +326,7 @@ function RailTip(props: {
 
 function AdminLayout() {
 	const context = Route.useRouteContext();
+	const eventPicker = Route.useLoaderData();
 	const navigate = useNavigate();
 	const user = () => context().user;
 	// Pages their roles don't open are left out, and so is a group left empty.
@@ -638,7 +648,14 @@ function AdminLayout() {
 							</For>
 						</ol>
 					</nav>
-					<div class="ml-auto shrink-0 pl-2">
+					<div class="ml-auto flex min-w-0 shrink-0 items-center gap-2 pl-2 sm:gap-3">
+						<Show when={!inAccount()}>
+							<EventPicker
+								data={eventPicker()}
+								canManage={can(user(), "events.view")}
+								onManage={() => navigate({ to: "/admin/events" })}
+							/>
+						</Show>
 						<ProfileMenu
 							user={user()}
 							onOpen={(to) => navigate({ to })}
@@ -648,6 +665,9 @@ function AdminLayout() {
 				</header>
 				<main class="min-w-0 px-4 py-6 sm:px-6 lg:px-8 lg:py-8 print:p-0">
 					<Show when={user()}>
+						<Show when={showsOneEvent(location().pathname)}>
+							<ViewedEventNotice data={eventPicker()} />
+						</Show>
 						<Outlet />
 					</Show>
 				</main>

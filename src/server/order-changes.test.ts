@@ -1265,6 +1265,7 @@ describe("florists", () => {
 		const sheet = work.floristWork(florist, {
 			includeDone: false,
 			forStaff: false,
+			eventId: null,
 		});
 		const found = sheet.bouquets.filter((b) => b.orderNumber === mine.number);
 		expect(found).toHaveLength(1);

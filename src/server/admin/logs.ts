@@ -1,10 +1,10 @@
 import { createServerFn } from "@tanstack/solid-start";
-
 import { isLogArea } from "~/lib/activity-log";
 import { isCalendarDate } from "~/lib/delivery-dates";
 import { listLogs } from "../activity-log-repo";
 import { requirePermission } from "../admin-auth";
 import { asRecord, text } from "../validate";
+import { viewedEvent } from "../viewed-event";
 
 const ACTOR_TYPES = ["staff", "customer", "system"] as const;
 const day = (value: unknown) =>
@@ -31,6 +31,7 @@ export const listLogsFn = createServerFn({ method: "GET" })
 	.handler(async ({ data }) => {
 		await requirePermission("logs.view");
 		return listLogs({
+			eventId: viewedEvent().id,
 			area: data.area,
 			itemId: data.itemId || undefined,
 			actor: data.actor || undefined,

@@ -129,7 +129,12 @@ export function flowerPhotoMap() {
  */
 export function floristWork(
 	florist: Florist,
-	options: { includeDone: boolean; forStaff: boolean },
+	options: {
+		includeDone: boolean;
+		forStaff: boolean;
+		/** Whose orders: an event's id, or null for orders with none. */
+		eventId: string | null;
+	},
 ): FloristWork {
 	const typeList = listArrangementTypes();
 	const types = new Map(typeList.map((t) => [t.id, t.name]));
@@ -139,7 +144,9 @@ export function floristWork(
 	const bouquets: FloristBouquet[] = [];
 	let doneCount = 0;
 	// Open orders' bouquets on their recipe as it is now.
-	const orders = withLatestRecipes(listOrders({ limit: 1_000_000 }));
+	const orders = withLatestRecipes(
+		listOrders({ limit: 1_000_000, eventId: options.eventId }),
+	);
 	for (const order of orders) {
 		if (order.stage === "cancelled") continue;
 		const d = order.details;

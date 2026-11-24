@@ -153,7 +153,15 @@ export interface PaymentMethodChange {
 
 export interface Order extends PricedCart {
 	id: string;
+	/** What people call it: each event's orders run #1, #2, … */
 	number: string;
+	/**
+	 * The shop-wide count, 1, 2, 3… across every event. Only for things that
+	 * follow orders as they come in, like the order printer.
+	 */
+	seq: number;
+	/** The event it was placed for; none if no event was current. */
+	eventId?: string;
 	createdAt: string;
 	stage: OrderStage;
 	stageUpdatedAt: string;
@@ -188,12 +196,15 @@ export interface CustomerOrder
 		| "payment"
 		| "delivery"
 		| "customerId"
+		| "seq"
 		| "cancelledBy"
 		| "cancelProof"
 		| "cancelledBouquets"
 		| "paymentMethodChanges"
 	> {
 	cancelledBouquets: Omit<CancelledBouquet, "cancelledBy" | "proofFile">[];
+	/** For its /pay link: the order number, or a longer key for an older event's. */
+	payKey: string;
 	payment: Omit<OrderPayment, "proofFile" | "reviewedBy">;
 	delivery: Omit<OrderDelivery, "photoFile"> & { hasPhoto: boolean };
 }
@@ -205,6 +216,8 @@ export interface CustomerOrder
 /** An order as the public "Check your order" search shows it. */
 export interface ActiveOrder {
 	number: string;
+	/** For its /pay link: the order number, or a longer key for an older event's. */
+	payKey: string;
 	createdAt: string;
 	className: string;
 	company: string;

@@ -115,13 +115,18 @@ export function deleteOrderPromo(id: string) {
 	getDb().query("DELETE FROM order_promos WHERE id = $id").run({ id });
 }
 
-/** Orders placed under a serial number that count: not cancelled, not tests. */
+/**
+ * Orders placed under a serial number that count: the current event's (or,
+ * with none current, those with no event), not cancelled. Each event starts
+ * everyone again from their first order.
+ */
 export function countSerialOrders(serialNumber: string) {
 	if (!serialNumber) return 0;
 	const row = getDb()
 		.query(
 			`SELECT COUNT(*) AS n FROM orders
-			 WHERE serial_number = $serial AND stage != 'cancelled'`,
+			 WHERE serial_number = $serial AND stage != 'cancelled'
+			   AND event_id IS (SELECT id FROM events WHERE status = 'current')`,
 		)
 		.get({ serial: serialNumber }) as { n: number };
 	return row.n;

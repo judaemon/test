@@ -30,11 +30,11 @@ import {
 } from "~/types/order";
 import { listArrangementTypes } from "./arrangement-types-repo";
 import { listAdminProducts } from "./catalog-repo";
-import { getDeliveryDates } from "./delivery-dates-repo";
 import { listFloristOptions } from "./florists-repo";
 import { countOrderNotes } from "./order-notes-repo";
 import { withLatestRecipes } from "./order-recipe-sync";
 import { listOrders } from "./orders-repo";
+import { viewedDeliveryDates, viewedEvent } from "./viewed-event";
 
 /** One bouquet of an order: the table shows a row per bouquet. */
 /**
@@ -138,7 +138,7 @@ const FIELDS: Record<
 		keys: ({ order }) => [order.details.deliveryDate || NONE],
 		// The event's days first, then "no date", so staff can find the
 		// orders still to give a day.
-		fixed: () => [...getDeliveryDates(), NONE],
+		fixed: () => [...viewedDeliveryDates(viewedEvent()), NONE],
 		label: (key) => (key === NONE ? "No date yet" : shortDeliveryDate(key)),
 	},
 	battalion: {
@@ -281,7 +281,7 @@ export function queryOrderRows(search: OrdersSearch): OrderRowsPage {
 		summary,
 		orderSummary,
 		florists,
-		deliveryDates: getDeliveryDates(),
+		deliveryDates: viewedDeliveryDates(viewedEvent()),
 	};
 }
 
@@ -292,7 +292,11 @@ export const matchingOrderRows = (search: OrdersSearch) =>
 function filterOrderRows(search: OrdersSearch) {
 	refreshArrangements();
 	const rows = withLatestRecipes(
-		listOrders({ search: search.q, limit: 1_000_000 }),
+		listOrders({
+			search: search.q,
+			limit: 1_000_000,
+			eventId: viewedEvent().id,
+		}),
 	)
 		.filter((order) => {
 			const day = placedDay(order.createdAt);

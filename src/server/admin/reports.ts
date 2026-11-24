@@ -25,7 +25,6 @@ import type { RecipeItem } from "~/types/product";
 import { requirePermission } from "../admin-auth";
 import { listArrangementTypes } from "../arrangement-types-repo";
 import { listCardPrints } from "../card-prints-repo";
-import { getDeliveryDates } from "../delivery-dates-repo";
 import { listFloristOptions } from "../florists-repo";
 import {
 	type FlowerPurchase,
@@ -37,6 +36,7 @@ import { withLatestRecipes } from "../order-recipe-sync";
 import { listOrders } from "../orders-repo";
 import { listPaymentAccounts } from "../payments-repo";
 import { asRecord, oneOf, text } from "../validate";
+import { viewedDeliveryDates, viewedEvent } from "../viewed-event";
 
 /** A group of orders: every number on the page opens its orders. */
 export interface OrderGroup {
@@ -198,7 +198,10 @@ export const getReport = createServerFn({ method: "GET" }).handler(
 	async (): Promise<Report> => {
 		await requirePermission("reports.view");
 		// Open orders' bouquets on their recipe as it is now.
-		const all = withLatestRecipes(listOrders({ limit: 100_000 }));
+		const viewed = viewedEvent();
+		const all = withLatestRecipes(
+			listOrders({ limit: 100_000, eventId: viewed.id }),
+		);
 		const active = all.filter((order) => order.stage !== "cancelled");
 		const cancelled = all.filter((order) => order.stage === "cancelled");
 
@@ -425,7 +428,7 @@ export const getReport = createServerFn({ method: "GET" }).handler(
 			),
 			orders,
 			florists: listFloristOptions(),
-			deliveryDates: getDeliveryDates(),
+			deliveryDates: viewedDeliveryDates(viewed),
 			currency: active[0]?.currency ?? "PHP",
 		};
 	},

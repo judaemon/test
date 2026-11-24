@@ -1,4 +1,9 @@
-import { createFileRoute, Link, notFound } from "@tanstack/solid-router";
+import {
+	createFileRoute,
+	Link,
+	notFound,
+	useLoaderData,
+} from "@tanstack/solid-router";
 import {
 	createEffect,
 	createResource,
@@ -120,6 +125,10 @@ function OrderDetail() {
 	});
 	const [order, setOrder] = createSignal<Order>(loaded());
 	createEffect(on(loaded, (fresh) => setOrder(fresh), { defer: true }));
+	// Each event numbers its orders from #1, so say whose #12 this is.
+	const picker = useLoaderData({ from: "/admin/_dashboard" });
+	const eventName = () =>
+		picker().events.find((event) => event.id === order().eventId)?.name;
 	const [busy, setBusy] = createSignal(false);
 
 	const details = () => order().details;
@@ -170,14 +179,13 @@ function OrderDetail() {
 			</Link>
 			<PageHeader
 				title={`Order #${order().number}`}
-				description={`Placed ${new Date(order().createdAt).toLocaleString(
-					"en-PH",
-					{
-						timeZone: "Asia/Manila",
-						dateStyle: "medium",
-						timeStyle: "short",
-					},
-				)}`}
+				description={`${eventName() ? `${eventName()} · ` : ""}Placed ${new Date(
+					order().createdAt,
+				).toLocaleString("en-PH", {
+					timeZone: "Asia/Manila",
+					dateStyle: "medium",
+					timeStyle: "short",
+				})}`}
 			/>
 
 			<Show when={order().customerEditedAt}>

@@ -19,6 +19,7 @@ import {
 	STYLE_WRAPPERS_SQL,
 	wrapperIdForName,
 } from "./bouquet-tables";
+import { eventOrderNumbers } from "./migrations/event-order-numbers";
 import { ordersToEvent } from "./migrations/orders-to-event";
 import { rolesTables } from "./migrations/roles";
 import { testsToCancelled } from "./migrations/tests-to-cancelled";
@@ -915,6 +916,8 @@ const MIGRATIONS: (string | ((db: Database) => void))[] = [
 	testsToCancelled,
 	// v67: roles the shop manages (Admin → Roles); a person can have several.
 	rolesTables,
+	// v68: each event numbers its orders from #1.
+	eventOrderNumbers,
 ];
 
 declare global {

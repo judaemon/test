@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/solid-start";
 import { floristWork } from "./florist-work";
 import { getFloristByToken } from "./florists-repo";
 import { asRecord, text } from "./validate";
+import { defaultEvent } from "./viewed-event";
 
 /**
  * A florist's own page, from their private link: no sign-in, so it shows only
@@ -23,5 +24,7 @@ export const getFloristWorkByToken = createServerFn({ method: "GET" })
 		return floristWork(florist, {
 			includeDone: data.includeDone,
 			forStaff: false,
+			// Florists work on the event under way, not one staff look back on.
+			eventId: defaultEvent().id,
 		});
 	});

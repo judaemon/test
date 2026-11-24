@@ -86,6 +86,7 @@ import {
 	UploadError,
 } from "../uploads";
 import { asRecord, InputError, integer, oneOf, text } from "../validate";
+import { viewedEvent } from "../viewed-event";
 import { getWrapper } from "../wrappers-repo";
 
 export type OrderActionResult =
@@ -901,6 +902,8 @@ export const listOrderLogFn = createServerFn({ method: "GET" })
 		await requirePermission("orders.view");
 		return listOrderLog({
 			orderId: data.orderId || undefined,
+			// One order's history is all of it; the whole log is the event's.
+			eventId: data.orderId ? undefined : viewedEvent().id,
 			actor: data.actor || undefined,
 			page: data.page,
 			pageSize: data.pageSize,

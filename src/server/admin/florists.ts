@@ -18,6 +18,7 @@ import {
 import { staffActor } from "../order-actor";
 import { listOrders } from "../orders-repo";
 import { asRecord, InputError, text } from "../validate";
+import { viewedEvent } from "../viewed-event";
 
 const oneSpace = (value: string) => value.replace(/\s+/g, " ");
 
@@ -30,7 +31,10 @@ export interface FloristRecord extends Florist {
 /** Bouquets given to each florist on orders that aren't cancelled. */
 function bouquetCounts() {
 	const counts = new Map<string, { toMake: number; done: number }>();
-	for (const order of listOrders({ limit: 1_000_000 })) {
+	for (const order of listOrders({
+		limit: 1_000_000,
+		eventId: viewedEvent().id,
+	})) {
 		if (order.stage === "cancelled") continue;
 		for (const line of order.lines)
 			for (let unit = 0; unit < line.quantity; unit++) {
@@ -191,5 +195,6 @@ export const getFloristWorkAdmin = createServerFn({ method: "GET" })
 		return floristWork(florist, {
 			includeDone: data.includeDone,
 			forStaff: true,
+			eventId: viewedEvent().id,
 		});
 	});

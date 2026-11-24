@@ -9,12 +9,15 @@ import {
 } from "~/lib/events";
 import { writeActivity } from "../activity-log-repo";
 import { eventSnapshot } from "../activity-snapshots";
-import { requirePermission } from "../admin-auth";
+import { requirePermission, requireStaff } from "../admin-auth";
+import { getDb } from "../db";
 import {
+	currentEvent,
 	deleteEvent,
 	eventNameTaken,
 	eventOrderCount,
 	eventOrderCounts,
+	eventOrderTotal,
 	getEvent,
 	listEvents,
 	otherEventWithStatus,
@@ -22,6 +25,13 @@ import {
 } from "../events-repo";
 import { staffActor } from "../order-actor";
 import { asRecord, InputError, text } from "../validate";
+import {
+	eventlessOrderCount,
+	eventsForPicker,
+	NO_EVENT,
+	setViewedEvent,
+	viewedEvent,
+} from "../viewed-event";
 
 const oneSpace = (value: string) => value.replace(/\s+/g, " ");
 
@@ -41,7 +51,14 @@ export const getEventAdmin = createServerFn({ method: "GET" })
 	.handler(async ({ data }) => {
 		await requirePermission("events.view");
 		const event = getEvent(data);
-		return event ? { ...event, orders: eventOrderCount(event.id) } : null;
+		return event
+			? {
+					...event,
+					orders: eventOrderCount(event.id),
+					/** Cancelled ones too: any order keeps the event from being deleted. */
+					ordersTotal: eventOrderTotal(event.id),
+				}
+			: null;
 	});
 
 export const saveEventFn = createServerFn({ method: "POST" })
@@ -95,6 +112,8 @@ export const saveEventFn = createServerFn({ method: "POST" })
 			);
 		return {
 			id: id || null,
+			// Making it current marks the event that's current now done.
+			finishCurrent: source.finishCurrent === true,
 			event: {
 				name: oneSpace(text(event, "name", { label: "Name", max: 80 })),
 				ordersOpenOn,
@@ -118,14 +137,31 @@ export const saveEventFn = createServerFn({ method: "POST" })
 			throw new InputError(
 				`There’s already an event called “${data.event.name}”.`,
 			);
-		if (data.event.status === "current") {
-			const current = otherEventWithStatus("current", data.id ?? undefined);
-			if (current)
-				throw new InputError(
-					`“${current.name}” is the current event. Mark it ${EVENT_STATUSES.done.label.toLowerCase()} or upcoming first.`,
+		const current =
+			data.event.status === "current"
+				? otherEventWithStatus("current", data.id ?? undefined)
+				: null;
+		if (current && !data.finishCurrent)
+			throw new InputError(
+				`“${current.name}” is the current event. Mark it ${EVENT_STATUSES.done.label.toLowerCase()} or upcoming first.`,
+			);
+		// One step: the old event is done and the new one current, or neither.
+		const after = getDb().transaction(() => {
+			if (current) {
+				const finished = getEvent(
+					saveEvent(current.id, { ...current, status: "done" }),
 				);
-		}
-		const after = getEvent(saveEvent(data.id, data.event));
+				if (finished)
+					writeActivity(
+						"events",
+						{ id: finished.id, name: finished.name },
+						staffActor(user),
+						"edited",
+						diffSnapshots(eventSnapshot(current), eventSnapshot(finished)),
+					);
+			}
+			return getEvent(saveEvent(data.id, data.event));
+		})();
 		const changes = before
 			? diffSnapshots(eventSnapshot(before), eventSnapshot(after))
 			: [];
@@ -147,7 +183,14 @@ export const deleteEventFn = createServerFn({ method: "POST" })
 	.handler(async ({ data }) => {
 		const user = await requirePermission("events.manage");
 		const event = getEvent(data.id);
-		if (!event || !deleteEvent(data.id))
+		if (!event) throw new InputError("That event was already deleted.");
+		// Its orders would lose their event: keep it, marked done, instead.
+		const orders = eventOrderTotal(data.id);
+		if (orders)
+			throw new InputError(
+				`“${event.name}” has ${orders.toLocaleString()} ${orders === 1 ? "order" : "orders"}, so it stays to keep them together. Mark it done instead.`,
+			);
+		if (!deleteEvent(data.id))
 			throw new InputError("That event was already deleted.");
 		writeActivity(
 			"events",
@@ -155,5 +198,33 @@ export const deleteEventFn = createServerFn({ method: "POST" })
 			staffActor(user),
 			"deleted",
 		);
+		return { ok: true as const };
+	});
+
+/** The top bar's event picker: every event, and the one in view. */
+export const getEventPickerFn = createServerFn({ method: "GET" }).handler(
+	async () => {
+		await requireStaff();
+		const viewed = viewedEvent();
+		return {
+			events: eventsForPicker(),
+			viewingId: viewed.id,
+			currentId: currentEvent()?.id ?? null,
+			/** Orders placed when no event was current, cancelled ones aside. */
+			eventless: eventlessOrderCount(),
+		};
+	},
+);
+
+/** Looks at another event's orders, reports and cards (`NO_EVENT`: none's). */
+export const viewEventFn = createServerFn({ method: "POST" })
+	.validator((input: unknown) => ({
+		id: text(asRecord(input), "id", { max: 64 }),
+	}))
+	.handler(async ({ data }) => {
+		await requireStaff();
+		if (data.id !== NO_EVENT && !getEvent(data.id))
+			throw new InputError("That event was deleted.");
+		setViewedEvent(data.id);
 		return { ok: true as const };
 	});

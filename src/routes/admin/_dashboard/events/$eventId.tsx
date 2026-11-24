@@ -1,4 +1,9 @@
-import { createFileRoute, Link, notFound } from "@tanstack/solid-router";
+import {
+	createFileRoute,
+	Link,
+	notFound,
+	useLoaderData,
+} from "@tanstack/solid-router";
 import { createSignal, For, Show } from "solid-js";
 import { createStore } from "solid-js/store";
 import { needsFor, ViewOnlyNote } from "~/components/admin/access";
@@ -15,6 +20,12 @@ import {
 	toastError,
 	toastSuccess,
 } from "~/components/admin/ui";
+import {
+	AlertDialog,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogTitle,
+} from "~/components/ui/alert-dialog";
 import { formatDeliveryDate } from "~/lib/checkout";
 import { editorCrumbs, field } from "~/lib/crumbs";
 import { isCalendarDate, tidyDates } from "~/lib/delivery-dates";
@@ -31,6 +42,7 @@ import {
 	deleteEventFn,
 	getEventAdmin,
 	saveEventFn,
+	viewEventFn,
 } from "~/server/admin/events";
 
 export const Route = createFileRoute("/admin/_dashboard/events/$eventId")({
@@ -78,6 +90,15 @@ function EventEditor() {
 				: String(loaded()?.maxOrders),
 	});
 	const orders = () => loaded()?.orders ?? 0;
+	const ordersTotal = () => loaded()?.ordersTotal ?? 0;
+	// The event that's current now, if it isn't this one.
+	const picker = useLoaderData({ from: "/admin/_dashboard" });
+	const otherCurrent = () => {
+		const id = picker().currentId;
+		if (!id || id === params().eventId) return undefined;
+		return picker().events.find((e) => e.id === id);
+	};
+	const [confirmCurrent, setConfirmCurrent] = createSignal(false);
 	const [adding, setAdding] = createSignal("");
 	const [saving, setSaving] = createSignal(false);
 
@@ -94,13 +115,26 @@ function EventEditor() {
 		setAdding("");
 	};
 
+	const becomesCurrent = () =>
+		draft.status === "current" && loaded()?.status !== "current";
+
 	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
+		// Taking over from the event that's current asks first.
+		if (draft.status === "current" && otherCurrent()) {
+			setConfirmCurrent(true);
+			return;
+		}
+		await submit(false);
+	};
+
+	const submit = async (finishCurrent: boolean) => {
 		setSaving(true);
 		try {
 			const saved = await saveEventFn({
 				data: {
 					id: isNew() ? "" : params().eventId,
+					finishCurrent,
 					event: {
 						name: draft.name,
 						ordersOpenOn: draft.ordersOpenOn,
@@ -113,7 +147,17 @@ function EventEditor() {
 				},
 			});
 			if (!saved) throw new Error("Couldn’t save the event.");
-			toastSuccess(isNew() ? "Event added." : "Changes saved.");
+			setConfirmCurrent(false);
+			// A new current event: look at it, fresh, rather than the last one.
+			const switched = becomesCurrent();
+			if (switched) await viewEventFn({ data: { id: saved.id } });
+			toastSuccess(
+				switched
+					? `${saved.name} is the current event. Its orders start at #1.`
+					: isNew()
+						? "Event added."
+						: "Changes saved.",
+			);
 			await refresh();
 			await leave();
 		} catch (error) {
@@ -365,7 +409,13 @@ function EventEditor() {
 				<Show when={canEdit()}>
 					<div class="fixed inset-x-0 bottom-0 z-30 border-t border-petal-100 bg-white/95 px-4 py-3 backdrop-blur lg:left-[var(--admin-sidebar,240px)]">
 						<div class="mx-auto flex max-w-3xl items-center justify-end gap-2">
-							<Show when={!isNew()}>
+							<Show when={!isNew() && ordersTotal() > 0}>
+								<p class="mr-auto hidden max-w-xs text-xs text-petal-900/60 sm:block">
+									It has orders, so it stays to keep them together. Mark it done
+									when it’s over.
+								</p>
+							</Show>
+							<Show when={!isNew() && ordersTotal() === 0}>
 								<ConfirmButton
 									class={cn(adminButton.danger, "mr-auto")}
 									title={`Delete ${draft.savedName}?`}
@@ -403,6 +453,44 @@ function EventEditor() {
 					</div>
 				</Show>
 			</fieldset>
+			<AlertDialog open={confirmCurrent()} onOpenChange={setConfirmCurrent}>
+				<AlertDialogContent class="max-w-md rounded-2xl bg-white text-petal-900">
+					<AlertDialogTitle class="font-display type-soft text-xl">
+						Make {draft.name.trim() || "this event"} the current event?
+					</AlertDialogTitle>
+					<AlertDialogDescription class="grid gap-2 text-sm text-petal-900/70">
+						<p>
+							{otherCurrent()?.name} is the current event now. It will be marked
+							done, and its {(otherCurrent()?.orders ?? 0).toLocaleString()}{" "}
+							{otherCurrent()?.orders === 1 ? "order stays" : "orders stay"}{" "}
+							just as they are: pick it at the top of any page to look back on
+							them.
+						</p>
+						<p>
+							From now on, new orders go to {draft.name.trim() || "this event"},
+							numbered from #1, and the orders, reports and cards pages start
+							empty for it.
+						</p>
+					</AlertDialogDescription>
+					<div class="mt-2 flex flex-wrap justify-end gap-2">
+						<button
+							type="button"
+							class={adminButton.secondary}
+							onClick={() => setConfirmCurrent(false)}
+						>
+							Not yet
+						</button>
+						<button
+							type="button"
+							class={adminButton.primary}
+							disabled={saving()}
+							onClick={() => void submit(true)}
+						>
+							{saving() ? "Saving…" : "Make it current"}
+						</button>
+					</div>
+				</AlertDialogContent>
+			</AlertDialog>
 		</form>
 	);
 }

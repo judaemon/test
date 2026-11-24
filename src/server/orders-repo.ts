@@ -49,7 +49,11 @@ import { adjustWrapperStock } from "./wrappers-repo";
 
 interface OrderRow {
 	id: string;
+	/** The shop-wide count across every event; see `event_number`. */
 	number: string;
+	/** The number people see: each event's orders run #1, #2, … */
+	event_number: number | null;
+	event_id: string | null;
 	created_at: string;
 	stage: OrderStage;
 	stage_updated_at: string;
@@ -120,7 +124,9 @@ function toOrder(row: OrderRow, events: OrderEvent[]): Order {
 	const lines = JSON.parse(row.lines) as PricedLine[];
 	return {
 		id: row.id,
-		number: row.number,
+		number: String(row.event_number ?? row.number),
+		seq: Number(row.number),
+		...(row.event_id ? { eventId: row.event_id } : {}),
 		createdAt: row.created_at,
 		stage: row.stage,
 		stageUpdatedAt: row.stage_updated_at,
@@ -189,6 +195,7 @@ function toOrder(row: OrderRow, events: OrderEvent[]): Order {
 export function toCustomerOrder(order: Order): CustomerOrder {
 	const {
 		customerId: _customer,
+		seq: _seq,
 		payment: { proofFile: _proof, reviewedBy: _reviewer, ...payment },
 		delivery: { photoFile, ...delivery },
 		cancelledBy: _cancelledBy,
@@ -199,6 +206,7 @@ export function toCustomerOrder(order: Order): CustomerOrder {
 	} = order;
 	return {
 		...rest,
+		payKey: orderPayKey(order),
 		cancelledBouquets: cancelledBouquets.map(
 			({ cancelledBy: _by, proofFile: _file, ...bouquet }) => bouquet,
 		),
@@ -270,28 +278,42 @@ export function createOrder(
 				`There aren’t enough ${outOfFlower} left. Edit your custom bouquet to choose fewer, or lower the quantity.`,
 			);
 		const now = nowIso();
-		// Orders are numbered #1, #2, … in the order they were placed. Inside the
+		// Each event's orders are numbered #1, #2, … in the order they were
+		// placed, and `number` counts on across every event. Inside the
 		// transaction, so two checkouts can never take the same number.
+		const eventId =
+			(
+				db.query("SELECT id FROM events WHERE status = 'current'").get() as {
+					id: string;
+				} | null
+			)?.id ?? null;
 		const { nextNumber } = db
 			.query(
 				"SELECT COALESCE(MAX(CAST(number AS INTEGER)), 0) + 1 AS nextNumber FROM orders",
 			)
 			.get() as { nextNumber: number };
+		const { nextEventNumber } = db
+			.query(
+				"SELECT COALESCE(MAX(event_number), 0) + 1 AS nextEventNumber FROM orders WHERE event_id IS $eventId",
+			)
+			.get({ eventId }) as { nextEventNumber: number };
 		// The v1 address and delivery columns are NOT NULL, so new orders fill them with ''.
 		db.query(
 			`INSERT INTO orders (id, number, created_at, stage, stage_updated_at, email, phone, recipient_name,
 			   address, city, postal_code, delivery_date, delivery_slot, first_name, last_name, full_name, company, serial_number, class_name, notes,
 			   dedication_for, gift_message, lines, subtotal_cents, delivery_fee_cents, total_cents, currency,
 			   payment_method, payment_status, reference_number, proof_file, card_brand, card_last4, customer_id,
-			   amount_paid_cents, payment_notice, promo, promo_discount_cents, event_id)
+			   amount_paid_cents, payment_notice, promo, promo_discount_cents, event_id, event_number)
 			 VALUES ($id, $number, $now, 'new', $now, $email, '', $fullName, '', '', '', $deliveryDate, '', $firstName, $lastName, $fullName,
 			   $company, $serialNumber, $className, $notes, $dedicationFor, $dedicationMessage, $lines, $subtotal,
 			   $deliveryFee, $total, $currency, $method, $status, $reference, $proof, $cardBrand, $cardLast4,
 			   $customerId, $amountPaid, $paymentNotice, $promo, $promoDiscount,
-			   (SELECT id FROM events WHERE status = 'current'))`,
+			   $eventId, $eventNumber)`,
 		).run({
 			id: order.id,
 			number: String(nextNumber),
+			eventId,
+			eventNumber: nextEventNumber,
 			now,
 			firstName: order.details.firstName,
 			lastName: order.details.lastName,
@@ -392,14 +414,71 @@ export function getOrderById(id: string): Order | undefined {
 	return row ? toOrders([row])[0] : undefined;
 }
 
-export function getOrderByNumber(number: string): Order | undefined {
+/**
+ * The order people know by this number, e.g. from a /pay/12 link. Each event
+ * has its own #12, so: the current event's, else the newest one's. With an
+ * email, an order of theirs comes first.
+ */
+export function getOrderByNumber(
+	number: string,
+	email?: string,
+): Order | undefined {
 	const row = getDb()
-		.query("SELECT * FROM orders WHERE number = $number")
-		.get({ number }) as OrderRow | null;
+		.query(
+			`SELECT * FROM orders
+			  WHERE event_number = CAST($number AS INTEGER)
+			  ORDER BY ($email != '' AND lower(email) = lower($email)) DESC,
+			    event_id IS (SELECT id FROM events WHERE status = 'current') DESC,
+			    created_at DESC
+			  LIMIT 1`,
+		)
+		.get({ number, email: email?.trim() ?? "" }) as OrderRow | null;
 	return row ? toOrders([row])[0] : undefined;
 }
 
-/** The highest order number so far; 0 before the first order. */
+/** "o304": the shop-wide count, for an order its plain number won't find. */
+const SEQ_KEY = /^o(\d{1,9})$/;
+
+/** A key in a /pay link: the order's number, "o" + its shop-wide count, or its id. */
+export const isPayKey = (value: unknown): value is string =>
+	typeof value === "string" &&
+	(/^\d{1,9}$/.test(value) ||
+		SEQ_KEY.test(value) ||
+		/^[0-9a-f-]{36}$/.test(value));
+
+/**
+ * The order a /pay link or "Check your order" means. A plain number is the
+ * current event's (see `getOrderByNumber`); "o304" and an order id are exact.
+ */
+export function getOrderByPayKey(
+	key: string,
+	email?: string,
+): Order | undefined {
+	const seq = SEQ_KEY.exec(key)?.[1];
+	if (seq) {
+		const row = getDb()
+			.query("SELECT * FROM orders WHERE number = $seq")
+			.get({ seq }) as OrderRow | null;
+		return row ? toOrders([row])[0] : undefined;
+	}
+	if (key.includes("-")) return getOrderById(key);
+	return getOrderByNumber(key, email);
+}
+
+/**
+ * What a /pay link for this order carries: its number, short and familiar,
+ * when that finds it; else (an older event's order) "o" + its shop-wide count.
+ */
+export function orderPayKey(order: Order): string {
+	return getOrderByNumber(order.number)?.id === order.id
+		? order.number
+		: `o${order.seq}`;
+}
+
+/**
+ * The highest shop-wide count so far (`Order.seq`); 0 before the first
+ * order. It keeps counting across events, for the order printer.
+ */
 export function latestOrderNumber(): number {
 	const row = getDb()
 		.query(
@@ -409,7 +488,7 @@ export function latestOrderNumber(): number {
 	return row.latest;
 }
 
-/** Orders numbered above `after`, oldest first, at most `limit`. */
+/** Orders counted above `after` (`Order.seq`), oldest first, at most `limit`. */
 export function listOrdersAfterNumber(after: number, limit = 20): Order[] {
 	const rows = getDb()
 		.query(
@@ -476,6 +555,11 @@ export function listCustomerOrders(customerId: string): Order[] {
 }
 
 export interface OrderFilter {
+	/**
+	 * One event's orders: its id, or null for orders placed when no event
+	 * was current. Left out: every order.
+	 */
+	eventId?: string | null;
 	/** Exact shop-local date the order was placed. */
 	date?: string;
 	/** Placed on or after this shop-local date. */
@@ -493,7 +577,11 @@ const PLACED_DAY = "date(created_at, '+8 hours')";
 /** Newest first. */
 export function listOrders(filter: OrderFilter = {}): Order[] {
 	const where: string[] = [];
-	const params: Record<string, string | number> = {};
+	const params: Record<string, string | number | null> = {};
+	if (filter.eventId !== undefined) {
+		where.push("event_id IS $eventId");
+		params.eventId = filter.eventId;
+	}
 	if (filter.date) {
 		where.push(`${PLACED_DAY} = $date`);
 		params.date = filter.date;
@@ -517,7 +605,7 @@ export function listOrders(filter: OrderFilter = {}): Order[] {
 	}
 	if (filter.search) {
 		where.push(
-			`(number LIKE $q OR full_name LIKE $q OR company LIKE $q OR class_name LIKE $q
+			`(CAST(event_number AS TEXT) LIKE $q OR full_name LIKE $q OR company LIKE $q OR class_name LIKE $q
 			  OR dedication_for LIKE $q OR reference_number LIKE $q
 			  OR EXISTS (SELECT 1 FROM json_each(lines) AS line, json_each(line.value, '$.messages') AS card
 			             WHERE json_extract(card.value, '$.to') LIKE $q)
