@@ -12,6 +12,10 @@
       "**/.vscode/**/*",
       "**/index.html",
       "**/vite.config.ts",
+      "**/playwright.config.ts",
+      "**/e2e/**/*",
+      "!**/e2e/.report",
+      "!**/e2e/.results",
       "!**/src/routeTree.gen.ts",
       "!**/src/styles.css"
     ]

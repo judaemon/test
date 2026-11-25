@@ -12,7 +12,7 @@ export const EVENT_STATUSES = {
 	},
 	done: {
 		label: "Done",
-		text: "Over, with every bouquet delivered.",
+		text: "Over. Its orders stay to look back on.",
 	},
 } as const;
 export type EventStatus = keyof typeof EVENT_STATUSES;

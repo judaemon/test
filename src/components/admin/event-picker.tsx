@@ -137,7 +137,7 @@ export function EventPicker(props: {
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Portal>
 					<DropdownMenu.Content class="z-50 max-h-[min(32rem,calc(100dvh-5rem))] w-[min(20rem,calc(100vw-1.5rem))] origin-[var(--kb-menu-content-transform-origin)] overflow-y-auto overscroll-contain rounded-2xl border border-petal-100 bg-white p-1.5 text-petal-900 shadow-[0_16px_40px_-16px_rgb(92_31_49/0.35)] outline-none data-[expanded]:animate-in data-[expanded]:fade-in-0 data-[expanded]:zoom-in-95 data-[closed]:animate-out data-[closed]:fade-out-0 data-[closed]:zoom-out-95">
-						<p class="px-3 pt-2 pb-2.5 text-xs text-petal-900/60">
+						<p class="px-3 pt-2 pb-2.5 text-xs text-petal-900/70">
 							Orders, reports, cards and florists’ bouquets show the event you
 							pick here.
 						</p>
@@ -150,7 +150,7 @@ export function EventPicker(props: {
 							<For each={groups()}>
 								{(group) => (
 									<DropdownMenu.Group class="pb-1">
-										<DropdownMenu.GroupLabel class="px-3 pt-1.5 pb-1 text-[0.6875rem] font-medium uppercase tracking-[0.05em] text-petal-900/55">
+										<DropdownMenu.GroupLabel class="px-3 pt-1.5 pb-1 text-[0.6875rem] font-medium uppercase tracking-[0.05em] text-petal-900/70">
 											{EVENT_STATUSES[group.key].label}
 										</DropdownMenu.GroupLabel>
 										<For each={group.events}>
@@ -158,13 +158,14 @@ export function EventPicker(props: {
 												<DropdownMenu.RadioItem
 													value={event.id}
 													class={itemClass}
+													closeOnSelect
 												>
 													<StatusDot status={event.status} class="mt-1.5" />
 													<span class="min-w-0 flex-1">
 														<span class="block truncate font-medium">
 															{event.name}
 														</span>
-														<span class="block text-xs tabular-nums text-petal-900/60">
+														<span class="block text-xs tabular-nums text-petal-900/70">
 															{ordersLabel(event.orders)} · {daysLabel(event)}
 														</span>
 													</span>
@@ -179,11 +180,15 @@ export function EventPicker(props: {
 							</For>
 							<Show when={props.data.eventless > 0 || !shown()}>
 								<DropdownMenu.Separator class="mx-1.5 my-1 border-petal-100" />
-								<DropdownMenu.RadioItem value={NO_EVENT} class={itemClass}>
+								<DropdownMenu.RadioItem
+									value={NO_EVENT}
+									class={itemClass}
+									closeOnSelect
+								>
 									<StatusDot status="none" class="mt-1.5" />
 									<span class="min-w-0 flex-1">
 										<span class="block font-medium">No event</span>
-										<span class="block text-xs tabular-nums text-petal-900/60">
+										<span class="block text-xs tabular-nums text-petal-900/70">
 											{ordersLabel(props.data.eventless)} placed while no event
 											was current
 										</span>
@@ -243,9 +248,11 @@ export function ViewedEventNotice(props: { data: EventPickerData }) {
 			return props.data.events.length
 				? "You’re looking at orders placed while no event was current."
 				: "";
-		if (event.status === "done")
-			return `You’re looking back at ${event.name}. It’s done; its orders stay here to look back on.`;
 		const now = current();
+		if (event.status === "done")
+			return now
+				? `${event.name} is done. You’re looking at its orders: changes and printing here are for ${event.name}, not ${now.name}.`
+				: `${event.name} is done. You’re looking at its orders.`;
 		if (event.status === "upcoming")
 			return now
 				? `${event.name} hasn’t started yet, so it has no orders. New orders go to ${now.name}.`
@@ -257,9 +264,21 @@ export function ViewedEventNotice(props: { data: EventPickerData }) {
 		<Show when={message()}>
 			<section
 				aria-label="Event in view"
-				class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-petal-200 bg-petal-50 px-4 py-3 text-sm text-petal-900/80 print:hidden"
+				class={cn(
+					"mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border px-4 py-3 text-sm print:hidden",
+					shown()?.status === "done"
+						? "border-warning-foreground/35 bg-warning text-petal-900"
+						: "border-petal-200 bg-petal-50 text-petal-900/80",
+				)}
 			>
-				<AdminIcons.events class="size-5 shrink-0 text-petal-700" />
+				<AdminIcons.events
+					class={cn(
+						"size-5 shrink-0",
+						shown()?.status === "done"
+							? "text-warning-foreground"
+							: "text-petal-700",
+					)}
+				/>
 				<p class="min-w-0 flex-1 basis-60">{message()}</p>
 				<Show
 					when={(() => {

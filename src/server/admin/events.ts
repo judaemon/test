@@ -225,6 +225,8 @@ export const viewEventFn = createServerFn({ method: "POST" })
 		await requireStaff();
 		if (data.id !== NO_EVENT && !getEvent(data.id))
 			throw new InputError("That event was deleted.");
-		setViewedEvent(data.id);
+		// Back on the current event: follow whichever is current from now on,
+		// so a device isn't left on this one once it's done.
+		setViewedEvent(data.id === currentEvent()?.id ? null : data.id);
 		return { ok: true as const };
 	});

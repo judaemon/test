@@ -122,7 +122,7 @@ export function listOrderLog(query: OrderLogQuery = {}) {
 		.get(params) as { n: number };
 	const rows = db
 		.query(
-			`SELECT l.*, coalesce(o.event_number, o.number) AS order_number FROM order_log l
+			`SELECT l.*, CAST(coalesce(o.event_number, o.number) AS TEXT) AS order_number FROM order_log l
 			 LEFT JOIN orders o ON o.id = l.order_id
 			 ${filter} ORDER BY l.id DESC LIMIT $limit OFFSET $offset`,
 		)

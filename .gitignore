@@ -14,3 +14,7 @@ __unconfig*
 .data-backups
 .data-imports
 oraia-data-*.zip
+
+# Browser test output
+e2e/.report
+e2e/.results

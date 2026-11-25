@@ -178,6 +178,39 @@ describe("orders numbered per event", () => {
 		expect(promos.countSerialOrders(DETAILS.serialNumber)).toBe(1);
 	});
 
+	test("the order log keeps each event's orders apart, by their own numbers", async () => {
+		const log = await import("./order-log-repo");
+		const hopLog = log.listOrderLog({ eventId: hop }).entries;
+		const hopIds = repo.listOrders({ eventId: hop }).map((o) => o.id);
+		expect(hopLog.length).toBeGreaterThan(0);
+		expect(hopLog.every((entry) => hopIds.includes(entry.orderId))).toBe(true);
+		const ballLog = log.listOrderLog({ eventId: ball }).entries;
+		expect([...new Set(ballLog.map((entry) => entry.orderId))]).toEqual([
+			ballFirst.id,
+		]);
+		expect(ballLog[0]?.orderNumber).toBe("1");
+		// Left out, every event's changes show.
+		const all = log.listOrderLog({ pageSize: 200 }).entries;
+		expect(all.map((e) => e.orderId)).toEqual(
+			expect.arrayContaining([hopFirst.id, ballFirst.id]),
+		);
+	});
+
+	test("Logs shows only the event's order changes, and everything else", async () => {
+		const logs = await import("./activity-log-repo");
+		const orderNames = (eventId: string | null) =>
+			logs
+				.listLogs({ eventId, area: "orders", pageSize: 200 })
+				.entries.map((entry) => entry.itemId)
+				.filter((id, i, ids) => ids.indexOf(id) === i);
+		expect(orderNames(ball)).toEqual([ballFirst.id]);
+		expect(orderNames(hop)).toContain(hopFirst.id);
+		expect(orderNames(hop)).not.toContain(ballFirst.id);
+		// The order shows by its event's number.
+		const [entry] = logs.listLogs({ eventId: ball, area: "orders" }).entries;
+		expect(entry?.itemName).toBe("#1");
+	});
+
 	test("an event's numbers can't repeat", () => {
 		const db = require("./db") as typeof import("./db");
 		expect(() =>

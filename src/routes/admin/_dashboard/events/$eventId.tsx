@@ -98,7 +98,13 @@ function EventEditor() {
 		if (!id || id === params().eventId) return undefined;
 		return picker().events.find((e) => e.id === id);
 	};
-	const [confirmCurrent, setConfirmCurrent] = createSignal(false);
+	/**
+	 * Asks before a save turns the shop on or off: taking over from the
+	 * current event, opening the shop when none is current, or closing it.
+	 */
+	const [confirming, setConfirming] = createSignal<
+		"takeover" | "open" | "close" | null
+	>(null);
 	const [adding, setAdding] = createSignal("");
 	const [saving, setSaving] = createSignal(false);
 
@@ -117,14 +123,22 @@ function EventEditor() {
 
 	const becomesCurrent = () =>
 		draft.status === "current" && loaded()?.status !== "current";
+	const stopsBeingCurrent = () =>
+		loaded()?.status === "current" && draft.status !== "current";
+	const shownName = () => draft.name.trim() || "this event";
+	/** How its orders are numbered once it's current: afresh, or carrying on. */
+	const numbering = () =>
+		ordersTotal() > 0
+			? `New orders carry on after its ${orders().toLocaleString()} ${orders() === 1 ? "order" : "orders"}`
+			: "Its orders are numbered from #1";
 
 	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
-		// Taking over from the event that's current asks first.
-		if (draft.status === "current" && otherCurrent()) {
-			setConfirmCurrent(true);
-			return;
-		}
+		// Turning the shop on or off, or taking it over, asks first.
+		if (draft.status === "current" && otherCurrent())
+			return setConfirming("takeover");
+		if (becomesCurrent()) return setConfirming("open");
+		if (stopsBeingCurrent()) return setConfirming("close");
 		await submit(false);
 	};
 
@@ -147,16 +161,18 @@ function EventEditor() {
 				},
 			});
 			if (!saved) throw new Error("Couldn’t save the event.");
-			setConfirmCurrent(false);
+			setConfirming(null);
 			// A new current event: look at it, fresh, rather than the last one.
 			const switched = becomesCurrent();
 			if (switched) await viewEventFn({ data: { id: saved.id } });
 			toastSuccess(
 				switched
-					? `${saved.name} is the current event. Its orders start at #1.`
-					: isNew()
-						? "Event added."
-						: "Changes saved.",
+					? `${saved.name} is the current event. ${numbering()}.`
+					: stopsBeingCurrent()
+						? `${saved.name} is ${EVENT_STATUSES[saved.status].label.toLowerCase()}. The shop is view only until another event is current.`
+						: isNew()
+							? "Event added."
+							: "Changes saved.",
 			);
 			await refresh();
 			await leave();
@@ -410,9 +426,10 @@ function EventEditor() {
 					<div class="fixed inset-x-0 bottom-0 z-30 border-t border-petal-100 bg-white/95 px-4 py-3 backdrop-blur lg:left-[var(--admin-sidebar,240px)]">
 						<div class="mx-auto flex max-w-3xl items-center justify-end gap-2">
 							<Show when={!isNew() && ordersTotal() > 0}>
-								<p class="mr-auto hidden max-w-xs text-xs text-petal-900/60 sm:block">
-									It has orders, so it stays to keep them together. Mark it done
-									when it’s over.
+								<p class="mr-auto max-w-xs text-xs text-petal-900/70">
+									{loaded()?.status === "done"
+										? "It has orders, so it stays to keep them together."
+										: "It has orders, so it stays. Mark it done when it’s over."}
 								</p>
 							</Show>
 							<Show when={!isNew() && ordersTotal() === 0}>
@@ -453,40 +470,71 @@ function EventEditor() {
 					</div>
 				</Show>
 			</fieldset>
-			<AlertDialog open={confirmCurrent()} onOpenChange={setConfirmCurrent}>
+			<AlertDialog
+				open={confirming() !== null}
+				onOpenChange={(open) => !open && setConfirming(null)}
+			>
 				<AlertDialogContent class="max-w-md rounded-2xl bg-white text-petal-900">
 					<AlertDialogTitle class="font-display type-soft text-xl">
-						Make {draft.name.trim() || "this event"} the current event?
+						{confirming() === "close"
+							? `Stop taking orders for ${shownName()}?`
+							: confirming() === "open"
+								? `Open the shop for ${shownName()}?`
+								: `Make ${shownName()} the current event?`}
 					</AlertDialogTitle>
-					<AlertDialogDescription class="grid gap-2 text-sm text-petal-900/70">
-						<p>
-							{otherCurrent()?.name} is the current event now. It will be marked
-							done, and its {(otherCurrent()?.orders ?? 0).toLocaleString()}{" "}
-							{otherCurrent()?.orders === 1 ? "order stays" : "orders stay"}{" "}
-							just as they are: pick it at the top of any page to look back on
-							them.
-						</p>
-						<p>
-							From now on, new orders go to {draft.name.trim() || "this event"},
-							numbered from #1, and the orders, reports and cards pages start
-							empty for it.
-						</p>
+					<AlertDialogDescription class="grid gap-2 text-sm text-petal-900/75">
+						<Show when={confirming() === "takeover"}>
+							<p>
+								{otherCurrent()?.name} is the current event now. It will be
+								marked done, and its{" "}
+								{(otherCurrent()?.orders ?? 0).toLocaleString()}{" "}
+								{otherCurrent()?.orders === 1 ? "order stays" : "orders stay"}{" "}
+								just as they are: pick it at the top of the orders pages to look
+								back on them.
+							</p>
+						</Show>
+						<Show when={confirming() === "close"}>
+							<p>
+								With no current event the shop is view only: cadets can look at
+								the bouquets but can’t order until you make an event current.
+							</p>
+							<p>
+								Its {orders().toLocaleString()}{" "}
+								{orders() === 1 ? "order stays" : "orders stay"} just as{" "}
+								{orders() === 1 ? "it is" : "they are"}.
+							</p>
+						</Show>
+						<Show when={confirming() !== "close"}>
+							<p>
+								From now on the shop takes orders for {shownName()}.{" "}
+								{numbering()}
+								{ordersTotal() > 0
+									? "."
+									: ", and the orders, reports and cards pages start empty for it."}
+							</p>
+						</Show>
 					</AlertDialogDescription>
 					<div class="mt-2 flex flex-wrap justify-end gap-2">
 						<button
 							type="button"
 							class={adminButton.secondary}
-							onClick={() => setConfirmCurrent(false)}
+							onClick={() => setConfirming(null)}
 						>
-							Not yet
+							{confirming() === "close" ? "Keep it current" : "Not yet"}
 						</button>
 						<button
 							type="button"
 							class={adminButton.primary}
 							disabled={saving()}
-							onClick={() => void submit(true)}
+							onClick={() => void submit(confirming() === "takeover")}
 						>
-							{saving() ? "Saving…" : "Make it current"}
+							{saving()
+								? "Saving…"
+								: confirming() === "close"
+									? "Stop orders"
+									: confirming() === "open"
+										? "Open the shop"
+										: "Make it current"}
 						</button>
 					</div>
 				</AlertDialogContent>

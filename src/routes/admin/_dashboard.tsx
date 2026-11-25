@@ -649,7 +649,13 @@ function AdminLayout() {
 						</ol>
 					</nav>
 					<div class="ml-auto flex min-w-0 shrink-0 items-center gap-2 pl-2 sm:gap-3">
-						<Show when={!inAccount()}>
+						{/* Only where it changes what's shown: the orders pages, and Events. */}
+						<Show
+							when={
+								showsOneEvent(location().pathname) ||
+								location().pathname.startsWith("/admin/events")
+							}
+						>
 							<EventPicker
 								data={eventPicker()}
 								canManage={can(user(), "events.view")}

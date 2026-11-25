@@ -45,11 +45,16 @@ Owners add staff from **Admin → Staff**. Staff can run the board, orders and s
 
 Back up `.data/` regularly. The database is created and seeded with the starter catalog and sample payment accounts on first run; replace the sample QR codes from **Admin → Payments** before taking real orders.
 
-**Events.** Orders belong to the event that was current when they were placed (Admin → Events), and each event numbers its orders from #1. The shop-wide count keeps going underneath (`orders.number`, shown as `Order.seq`): the order printer follows it, and `/pay/o<count>` opens an older event's order whose plain number now means the current event's. The event picker in the admin's top bar chooses which event Orders, Reports, Cards, Florists and Logs show (remembered per browser); it starts on the current event. Making a new event current from its editor marks the old one done in the same step, and an event with orders can't be deleted, only marked done.
+**Events.** Orders belong to the event that was current when they were placed (Admin → Events), and each event numbers its orders from #1. The shop-wide count keeps going underneath (`orders.number`, shown as `Order.seq`): the order printer follows it, and `/pay/o<count>` opens an older event's order whose plain number now means the current event's. The event picker in the admin's top bar chooses which event Orders, Reports, Cards, Florists and Logs show (remembered per browser; picking the current event goes back to following whichever is current); it starts on the current event. Making a new event current from its editor marks the old one done in the same step (it asks first, as does anything that opens or closes the shop), and an event with orders can't be deleted, only marked done.
 
 **Catalog snapshot.** `.data/` is never committed, because it also holds orders, accounts and payment details. To keep the catalog in git, run `bun run catalog:export` before committing: it saves products, stock, custom bouquet settings and their photos to `catalog-snapshot/`. On a fresh install, `bun run catalog:import` restores them. It refuses if the shop already has orders, since its stock may be newer; `--force` replaces the catalog anyway and leaves orders alone.
 
 **Copy of the live shop.** To test with the real shop (bouquets, flowers, orders, accounts and every photo), the owner can click **Download all data** under Admin → Staff, then run `bun run data:import <file.zip>` with the dev server stopped. Or set `DATA_EXPORT_TOKEN` on the live server and `PROD_URL` + the same token in your local `.env`, and run `bun run data:pull`. Your current `.data/` is moved to `.data-backups/` first, never deleted. Login sessions are left out of the export, so sign in with your own password. The zip holds real customers' data: keep it private.
+
+## Testing
+
+- `bun run test`: the unit tests in `src` (pricing, checkout rules, per-event order numbers, logs). They run on a throwaway database.
+- `bun run test:e2e`: browser tests in `e2e/` with Playwright. They start their own dev server on port 3210 with a fresh database in the temp folder, so your data and a dev server on 3000 are left alone. The first time, run `bunx playwright install chromium`. They walk through the events story: opening the shop, orders numbered from #1, switching to a new event, looking back at the old one, pay links, and stopping orders. A failed run leaves screenshots and a trace in `e2e/.results` and a report in `e2e/.report`.
 
 ## Styling
 
