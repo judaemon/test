@@ -11,6 +11,7 @@ import {
 	Show,
 } from "solid-js";
 import { needs } from "~/components/admin/access";
+import { confirmPastEventPrint } from "~/components/admin/past-event-print";
 import {
 	adminButton,
 	adminCard,
@@ -688,6 +689,8 @@ function CardsPage() {
 
 	/** Step 1 by hand: reads the latest words, locks the cards in, prints messages. */
 	const printMessages = async () => {
+		// A batch under way was already asked about.
+		if (!batch() && !(await confirmPastEventPrint())) return;
 		setBusy(true);
 		setJustPrinted(undefined);
 		try {
@@ -718,6 +721,8 @@ function CardsPage() {
 
 	/** Two-sided printers, and plain backs: everything in one go. */
 	const printAll = async () => {
+		// Plain backs carry no orders: only the cards themselves ask.
+		if (mode() !== "plain" && !(await confirmPastEventPrint())) return;
 		setBusy(true);
 		setJustPrinted(undefined);
 		try {

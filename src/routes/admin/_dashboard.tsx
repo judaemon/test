@@ -27,6 +27,10 @@ import {
 	ViewedEventNotice,
 } from "~/components/admin/event-picker";
 import { type NavItem, visibleNav } from "~/components/admin/nav";
+import {
+	PastEventPrintCheck,
+	setPastEvent,
+} from "~/components/admin/past-event-print";
 import { AdminIcons, Avatar, RoleBadges } from "~/components/admin/ui";
 import { FlowerMark, Wordmark } from "~/components/site/brand";
 import {
@@ -336,6 +340,18 @@ function AdminLayout() {
 	const location = useLocation();
 	// Account has its own short sidebar, with a way back to the dashboard.
 	const inAccount = () => location().pathname.startsWith("/admin/account");
+
+	// A done event in view: printing its orders asks first.
+	createEffect(() => {
+		const data = eventPicker();
+		const shown = data.events.find((event) => event.id === data.viewingId);
+		const current = data.events.find((event) => event.id === data.currentId);
+		setPastEvent(
+			showsOneEvent(location().pathname) && shown?.status === "done"
+				? { name: shown.name, current: current?.name }
+				: null,
+		);
+	});
 
 	// The trail after home: the sidebar page, then whatever the page under it
 	// names (an editor, an order, a report), e.g. Sizes › New size.
@@ -676,6 +692,7 @@ function AdminLayout() {
 						</Show>
 						<Outlet />
 					</Show>
+					<PastEventPrintCheck />
 				</main>
 			</div>
 		</div>

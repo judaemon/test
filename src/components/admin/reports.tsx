@@ -14,6 +14,7 @@ import {
 	Show,
 } from "solid-js";
 
+import { printChecked } from "~/components/admin/past-event-print";
 import { adminButton, adminCard, adminInput } from "~/components/admin/ui";
 import { ColorSwatch, CompanyLabel } from "~/components/order/company-label";
 import {
@@ -522,7 +523,7 @@ export function OrderList(props: { list: OrderListState }) {
 							<div class="flex shrink-0 items-center gap-2 print:hidden">
 								<button
 									type="button"
-									onClick={() => window.print()}
+									onClick={() => void printChecked()}
 									class={adminButton.secondary}
 								>
 									Print

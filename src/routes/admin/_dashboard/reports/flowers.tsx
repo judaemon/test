@@ -11,6 +11,10 @@ import {
 import { Portal } from "solid-js/web";
 
 import {
+	confirmPastEventPrint,
+	printChecked,
+} from "~/components/admin/past-event-print";
+import {
 	createOrderList,
 	drill,
 	FilterTabs,
@@ -298,7 +302,8 @@ function FlowersToBuy() {
 
 	const [printing, setPrinting] = createSignal(false);
 	/** Prints the supplier's checklist alone, then puts the page back. */
-	const printForSupplier = () => {
+	const printForSupplier = async () => {
+		if (!(await confirmPastEventPrint())) return;
 		setPrinting(true);
 		const done = () => setPrinting(false);
 		window.addEventListener("afterprint", done, { once: true });
@@ -388,7 +393,7 @@ function FlowersToBuy() {
 					</p>
 					<button
 						type="button"
-						onClick={printForSupplier}
+						onClick={() => void printForSupplier()}
 						disabled={!tally().length}
 						class={cn(adminButton.primary, "print:hidden")}
 					>
@@ -784,7 +789,7 @@ function FlowerBouquets(props: {
 							<div class="flex shrink-0 items-center gap-2 print:hidden">
 								<button
 									type="button"
-									onClick={() => window.print()}
+									onClick={() => void printChecked()}
 									class={adminButton.secondary}
 								>
 									Print

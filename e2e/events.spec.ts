@@ -209,6 +209,38 @@ test("an old event's order opens to its own event", async () => {
 	await pickEvent(admin, /Summer Ball/);
 });
 
+test("printing from a done event asks first; the current one just prints", async () => {
+	await go(admin, "/admin/reports");
+	await admin.evaluate(() => {
+		const w = window as unknown as { printed: number };
+		w.printed = 0;
+		window.print = () => {
+			w.printed += 1;
+		};
+	});
+	const printed = () =>
+		admin.evaluate(() => (window as unknown as { printed: number }).printed);
+	const printPage = admin.getByRole("button", { name: "Print this page" });
+
+	await pickEvent(admin, /Spring Ball/);
+	await printPage.click();
+	const ask = admin.getByRole("alertdialog");
+	await expect(ask).toContainText("Print from Spring Ball?");
+	await expect(ask).toContainText("not Summer Ball’s");
+	await ask.getByRole("button", { name: "Don’t print" }).click();
+	await expect(ask).toHaveCount(0);
+	expect(await printed()).toBe(0);
+
+	await printPage.click();
+	await ask.getByRole("button", { name: "Print Spring Ball" }).click();
+	expect(await printed()).toBe(1);
+
+	await pickEvent(admin, /Summer Ball/);
+	await printPage.click();
+	await expect(ask).toHaveCount(0);
+	expect(await printed()).toBe(2);
+});
+
 test("pay links find the right order across events", async () => {
 	// The current event's #1 pays at /pay/1.
 	await go(shopper, summerFirst.url);

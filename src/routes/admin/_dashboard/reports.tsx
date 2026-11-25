@@ -1,6 +1,7 @@
 import { createFileRoute, Link, Outlet } from "@tanstack/solid-router";
 import { For } from "solid-js";
 import { needs } from "~/components/admin/access";
+import { printChecked } from "~/components/admin/past-event-print";
 
 import { adminButton, PageHeader } from "~/components/admin/ui";
 import { cn } from "~/lib/utils";
@@ -36,7 +37,7 @@ function ReportsLayout() {
 				actions={
 					<button
 						type="button"
-						onClick={() => window.print()}
+						onClick={() => void printChecked()}
 						class={cn(adminButton.secondary, "print:hidden")}
 					>
 						Print this page
