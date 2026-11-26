@@ -5,8 +5,10 @@
   fields) also holds greenery like Eucalyptus and Ornamental asparagus, which
   aren't flowers. Pick a word that covers both (e.g. "stems" or "ingredients")
   and rename the admin page, shop copy, tables and types together.
-- **Send email, and verify accounts.** The app can't send email yet: it needs a
-  provider (e.g. Resend or Postmark) and a verified sender address.
+- **Send email, and verify accounts.** The templates and a Mailpit-only
+  `sendEmail()` are ready (see "Email" in the README). Still needed: a provider
+  (probably Amazon SES) and a verified sender address, added in
+  `src/server/email/transport.ts` and allowed only in production.
   - Order emails: checkout already collects an address (`orders.email`). Send
     the order details, then restore the commented-out note under the Email
     field in `src/routes/checkout.tsx`.

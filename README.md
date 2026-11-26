@@ -51,9 +51,28 @@ Back up `.data/` regularly. The database is created and seeded with the starter 
 
 **Copy of the live shop.** To test with the real shop (bouquets, flowers, orders, accounts and every photo), the owner can click **Download all data** under Admin → Staff, then run `bun run data:import <file.zip>` with the dev server stopped. Or set `DATA_EXPORT_TOKEN` on the live server and `PROD_URL` + the same token in your local `.env`, and run `bun run data:pull`. Your current `.data/` is moved to `.data-backups/` first, never deleted. Login sessions are left out of the export, so sign in with your own password. The zip holds real customers' data: keep it private.
 
+## Email
+
+Email templates are in `emails/`, built with [React Email](https://react.email): order received, payment confirmed, payment problem, confirm email and reset password. Nothing sends them yet. Checkout and sign-up will call `sendEmail()` from `src/server/email/send.ts` once a provider is chosen (probably Amazon SES).
+
+**No real email leaves this machine.** The only transport is [Mailpit](https://mailpit.axllent.org), a local inbox that catches every message and delivers none. This matters because a copy of the live shop (`bun run data:pull`) holds real customers' addresses.
+
+| `EMAIL_TRANSPORT` | What happens |
+| --- | --- |
+| unset | `mailpit` in development, `off` in production |
+| `mailpit` | Sent to Mailpit. `MAILPIT_HOST` must be this machine (or the `mailpit` container), and the server on its web port must answer as Mailpit, or nothing is sent |
+| `off` | Nothing is sent; the server logs a line with the address masked |
+| anything else (`ses`, `smtp`, …) | Refused with an error: no provider is connected yet |
+
+- `bun run mailpit`: start Mailpit in Docker (inbox at http://localhost:8025, SMTP on 1025). If you have another Mailpit running on those ports, that one works too.
+- `bun run email:test`: send every template, with made-up data, to Mailpit. Add a name to send just one, e.g. `bun run email:test order-received`.
+- `bun run email:dev`: live preview of the templates at http://localhost:3002 while you edit them. **Don't use its Send button**: it sends through React Email's hosted service to whatever address you type, bypassing Mailpit. Use `bun run email:test` instead.
+
+Templates are React, not Solid: `vite.config.ts` keeps the Solid compiler away from `emails/`, and each file starts with `/** @jsxImportSource react */`. Each one has `PreviewProps` with a made-up customer at `oraia.test`; keep it that way.
+
 ## Testing
 
-- `bun run test`: the unit tests in `src` (pricing, checkout rules, per-event order numbers, logs). They run on a throwaway database.
+- `bun run test`: the unit tests in `src` (pricing, checkout rules, per-event order numbers, logs, and the email guard). They run on a throwaway database.
 - `bun run test:e2e`: browser tests in `e2e/` with Playwright. They start their own dev server on port 3210 with a fresh database in the temp folder, so your data and a dev server on 3000 are left alone. The first time, run `bunx playwright install chromium`. They walk through the events story: opening the shop, orders numbered from #1, switching to a new event, looking back at the old one, pay links, stopping orders, and printing from a done event. A failed run leaves screenshots and a trace in `e2e/.results` and a report in `e2e/.report`.
 
 ## Styling

@@ -70,6 +70,10 @@ export default defineConfig({
     }),
     tailwindcss(),
     tanstackStart(),
-    solidPlugin({ ssr: true }),
+    // emails/ holds React Email templates, rendered to HTML on the server.
+    // Solid must leave them alone; Vite's own JSX transform compiles them for React.
+    solidPlugin({ ssr: true, exclude: ['**/emails/**'] }),
   ],
+  // Only reached by emails/: every other .tsx is already compiled by Solid.
+  oxc: { jsx: { runtime: 'automatic', importSource: 'react' } },
 })
