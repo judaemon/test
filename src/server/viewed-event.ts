@@ -15,6 +15,13 @@ const COOKIE = "oraia-admin-event";
 /** The cookie's value for orders placed when no event was current. */
 export const NO_EVENT = "none";
 
+/**
+ * The cookie's value for "whichever event is current": picked once, a
+ * device moves on to the next event by itself instead of staying on one
+ * that's done.
+ */
+export const FOLLOW_CURRENT = "current";
+
 export interface ViewedEvent {
 	/** The event's id; null: orders placed when no event was current. */
 	id: string | null;
@@ -22,6 +29,12 @@ export interface ViewedEvent {
 	event: ShopEvent | null;
 	/** The staff member picked it, rather than it being the default. */
 	picked: boolean;
+	/**
+	 * This device has chosen what to look at (an event, no event, or
+	 * whichever is current). Not yet: event pages ask first, like picking a
+	 * site before its settings, rather than guessing.
+	 */
+	chosen: boolean;
 }
 
 /** Orders placed when no event was current. */
@@ -46,11 +59,14 @@ function anyEventlessOrders(): boolean {
 export function viewedEvent(): ViewedEvent {
 	const picked = getCookie(COOKIE);
 	if (picked === NO_EVENT && anyEventlessOrders())
-		return { id: null, event: null, picked: true };
+		return { id: null, event: null, picked: true, chosen: true };
+	if (picked === FOLLOW_CURRENT) return { ...defaultEvent(), chosen: true };
 	if (picked && picked !== NO_EVENT) {
 		const event = getEvent(picked);
-		if (event) return { id: event.id, event, picked: true };
+		if (event) return { id: event.id, event, picked: true, chosen: true };
 	}
+	// Never chosen, or what was chosen is gone: shown meanwhile, but not
+	// taken as a choice.
 	return defaultEvent();
 }
 
@@ -58,16 +74,19 @@ export function viewedEvent(): ViewedEvent {
 export function defaultEvent(): ViewedEvent {
 	const first = sortEvents(listEvents())[0];
 	return first
-		? { id: first.id, event: first, picked: false }
-		: { id: null, event: null, picked: false };
+		? { id: first.id, event: first, picked: false, chosen: false }
+		: { id: null, event: null, picked: false, chosen: false };
 }
 
 /** The days to offer for the event in view: its own, or checkout's. */
 export const viewedDeliveryDates = (viewed: ViewedEvent) =>
 	viewed.event?.deliveryDates ?? getDeliveryDates();
 
-/** Remembers the event to look at, for a year; null forgets it. */
-export function setViewedEvent(id: string | null | typeof NO_EVENT) {
+/**
+ * Remembers what to look at, for a year: an event's id, `NO_EVENT` or
+ * `FOLLOW_CURRENT`; null forgets it, so event pages ask again.
+ */
+export function setViewedEvent(id: string | null) {
 	setCookie(COOKIE, id ?? "", {
 		path: "/",
 		httpOnly: true,

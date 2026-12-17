@@ -28,6 +28,7 @@ import { asRecord, InputError, text } from "../validate";
 import {
 	eventlessOrderCount,
 	eventsForPicker,
+	FOLLOW_CURRENT,
 	NO_EVENT,
 	setViewedEvent,
 	viewedEvent,
@@ -206,12 +207,20 @@ export const getEventPickerFn = createServerFn({ method: "GET" }).handler(
 	async () => {
 		await requireStaff();
 		const viewed = viewedEvent();
+		const events = eventsForPicker();
+		const eventless = eventlessOrderCount();
 		return {
-			events: eventsForPicker(),
+			events,
 			viewingId: viewed.id,
 			currentId: currentEvent()?.id ?? null,
 			/** Orders placed when no event was current, cancelled ones aside. */
-			eventless: eventlessOrderCount(),
+			eventless,
+			/**
+			 * Event pages ask which event first: nothing chosen on this device
+			 * yet, and more than one thing to choose from.
+			 */
+			needsChoice:
+				!viewed.chosen && events.length + (eventless > 0 ? 1 : 0) > 1,
 		};
 	},
 );
@@ -227,6 +236,6 @@ export const viewEventFn = createServerFn({ method: "POST" })
 			throw new InputError("That event was deleted.");
 		// Back on the current event: follow whichever is current from now on,
 		// so a device isn't left on this one once it's done.
-		setViewedEvent(data.id === currentEvent()?.id ? null : data.id);
+		setViewedEvent(data.id === currentEvent()?.id ? FOLLOW_CURRENT : data.id);
 		return { ok: true as const };
 	});

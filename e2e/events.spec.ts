@@ -87,7 +87,7 @@ test("the admin lists the event's orders, and the picker counts them", async () 
 	await expect(admin.getByText("Bautista").first()).toBeVisible();
 	await picker(admin).click();
 	await expect(
-		admin.getByRole("menuitemradio", { name: /Spring Ball.*2 orders/ }),
+		admin.getByRole("option", { name: /Spring Ball.*2 orders/ }),
 	).toBeVisible();
 	await admin.keyboard.press("Escape");
 });
@@ -132,19 +132,68 @@ test("making a new event current finishes the old one and starts fresh", async (
 			"Summer Ball is the current event. Its orders are numbered from #1.",
 		),
 	).toBeVisible();
-	await expect(picker(admin)).toHaveAccessibleName(/Summer Ball, current/);
+});
 
+test("with two events and none chosen, event pages ask which first", async () => {
+	// A device that has never chosen (making an event current chooses it).
+	await admin.context().clearCookies({ name: "oraia-admin-event" });
 	await go(admin, "/admin/orders");
+	await expect(
+		admin.getByRole("heading", { name: "Choose an event" }),
+	).toBeVisible();
+	await expect(picker(admin)).toHaveAccessibleName(/Choose an event/);
+	// The orders aren't shown until an event is picked.
+	await expect(admin.getByText("Ayala")).toHaveCount(0);
+	const table = admin.getByRole("table");
+	await expect(
+		table.getByRole("row", { name: /Spring Ball.*Done.*2/ }),
+	).toBeVisible();
+	await expect(
+		table.getByRole("row", { name: /Summer Ball.*Current/ }),
+	).toBeVisible();
+	// Search narrows the list.
+	await admin.getByPlaceholder("Search by event name…").fill("spring");
+	await expect(table.getByRole("row", { name: /Summer Ball/ })).toHaveCount(0);
+	await admin.getByPlaceholder("Search by event name…").fill("");
+
+	await table.getByRole("button", { name: "Summer Ball" }).click();
+	await expect(
+		admin.getByRole("heading", { name: "Choose an event" }),
+	).toHaveCount(0);
+	await expect(picker(admin)).toHaveAccessibleName(/Summer Ball, current/);
 	await expect(admin.getByText("Ayala")).toHaveCount(0);
 
+	// Chosen once, other event pages open straight away.
+	await go(admin, "/admin/reports");
+	await expect(
+		admin.getByRole("heading", { name: "Choose an event" }),
+	).toHaveCount(0);
+});
+
+test("the switcher searches, and groups events by status", async () => {
+	await go(admin, "/admin/orders");
 	await picker(admin).click();
 	await expect(
-		admin.getByRole("menuitemradio", { name: /Spring Ball.*2 orders/ }),
+		admin.getByRole("option", { name: /Spring Ball.*2 orders/ }),
 	).toBeVisible();
 	await expect(admin.getByRole("group", { name: "Done" })).toContainText(
 		"Spring Ball",
 	);
+	await expect(
+		admin.getByRole("option", { name: /Summer Ball/, selected: true }),
+	).toBeVisible();
+	await admin.getByRole("combobox", { name: "Search events" }).fill("zzz");
+	await expect(admin.getByText("No event matches “zzz”")).toBeVisible();
+	await admin.getByRole("combobox", { name: "Search events" }).fill("spr");
+	await expect(
+		admin.getByRole("listbox", { name: "Events" }).getByRole("option"),
+	).toHaveCount(1);
+	await expect(admin.getByText(/^2 events$/)).toBeVisible();
+	await expect(
+		admin.getByRole("link", { name: /Go to all events/ }),
+	).toBeVisible();
 	await admin.keyboard.press("Escape");
+	await expect(picker(admin)).toHaveAccessibleName(/Summer Ball, current/);
 });
 
 let summerFirst: { number: string; url: string };

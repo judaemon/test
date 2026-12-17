@@ -22,6 +22,8 @@ import {
 } from "solid-js";
 
 import {
+	asksForEvent,
+	ChooseEvent,
 	EventPicker,
 	showsOneEvent,
 	ViewedEventNotice,
@@ -607,7 +609,36 @@ function AdminLayout() {
 					>
 						<MenuIcon class="size-6" />
 					</button>
-					<nav aria-label="Breadcrumb" class="min-w-0">
+					{/* Where it changes what's shown, the event comes first, like a
+					    site's name in a hosting dashboard: what these pages are for. */}
+					<Show
+						when={
+							showsOneEvent(location().pathname) ||
+							location().pathname.startsWith("/admin/events")
+						}
+					>
+						<div class="flex min-w-0 shrink items-center gap-1">
+							<EventPicker
+								data={eventPicker()}
+								canManage={can(user(), "events.view")}
+							/>
+							<span
+								aria-hidden="true"
+								class="mx-1.5 hidden h-5 w-px shrink-0 bg-petal-200 sm:block"
+							/>
+						</div>
+					</Show>
+					<nav
+						aria-label="Breadcrumb"
+						class={cn(
+							"min-w-0",
+							// Phones: the event is the context; the page is in the menu.
+							(showsOneEvent(location().pathname) ||
+								location().pathname.startsWith("/admin/events")) &&
+								eventPicker().events.length > 0 &&
+								"hidden sm:block",
+						)}
+					>
 						<ol class="flex min-w-0 items-center gap-1.5 text-sm">
 							<li class="shrink-0">
 								<Link
@@ -665,19 +696,6 @@ function AdminLayout() {
 						</ol>
 					</nav>
 					<div class="ml-auto flex min-w-0 shrink-0 items-center gap-2 pl-2 sm:gap-3">
-						{/* Only where it changes what's shown: the orders pages, and Events. */}
-						<Show
-							when={
-								showsOneEvent(location().pathname) ||
-								location().pathname.startsWith("/admin/events")
-							}
-						>
-							<EventPicker
-								data={eventPicker()}
-								canManage={can(user(), "events.view")}
-								onManage={() => navigate({ to: "/admin/events" })}
-							/>
-						</Show>
 						<ProfileMenu
 							user={user()}
 							onOpen={(to) => navigate({ to })}
@@ -687,10 +705,25 @@ function AdminLayout() {
 				</header>
 				<main class="min-w-0 px-4 py-6 sm:px-6 lg:px-8 lg:py-8 print:p-0">
 					<Show when={user()}>
-						<Show when={showsOneEvent(location().pathname)}>
-							<ViewedEventNotice data={eventPicker()} />
+						{/* No event chosen on this device yet: ask, rather than guess. */}
+						<Show
+							when={
+								!(
+									eventPicker().needsChoice && asksForEvent(location().pathname)
+								)
+							}
+							fallback={
+								<ChooseEvent
+									data={eventPicker()}
+									canManage={can(user(), "events.view")}
+								/>
+							}
+						>
+							<Show when={showsOneEvent(location().pathname)}>
+								<ViewedEventNotice data={eventPicker()} />
+							</Show>
+							<Outlet />
 						</Show>
-						<Outlet />
 					</Show>
 					<PastEventPrintCheck />
 				</main>

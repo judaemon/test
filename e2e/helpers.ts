@@ -75,9 +75,9 @@ export const picker = (page: Page) =>
 
 export async function pickEvent(page: Page, name: string | RegExp) {
 	await picker(page).click();
-	await page.getByRole("menuitemradio", { name }).click();
-	// Picking closes the menu, so the page underneath shows the change.
-	await expect(page.getByRole("menu")).toHaveCount(0);
+	await page.getByRole("option", { name }).click();
+	// Picking closes the list, so the page underneath shows the change.
+	await expect(page.getByRole("listbox", { name: "Events" })).toHaveCount(0);
 	await expect(picker(page)).toHaveAccessibleName(
 		typeof name === "string" ? new RegExp(`Event in view: ${name}`) : name,
 	);

@@ -1,8 +1,21 @@
-import * as DropdownMenu from "@kobalte/core/dropdown-menu";
-import { useRouter } from "@tanstack/solid-router";
-import { createSignal, For, Show } from "solid-js";
+import * as PopoverPrimitive from "@kobalte/core/popover";
+import { Link, useRouter } from "@tanstack/solid-router";
+import {
+	createEffect,
+	createSignal,
+	createUniqueId,
+	For,
+	Show,
+} from "solid-js";
 
-import { AdminIcons, adminButton, toastError } from "~/components/admin/ui";
+import { EventStatusBadge } from "~/components/admin/event-status";
+import {
+	AdminIcons,
+	adminButton,
+	adminCard,
+	PageHeader,
+	toastError,
+} from "~/components/admin/ui";
 import { shortDeliveryDate } from "~/lib/delivery-dates";
 import { EVENT_STATUSES, type EventStatus } from "~/lib/events";
 import { cn } from "~/lib/utils";
@@ -28,6 +41,14 @@ const EVENT_PAGES = [
 ];
 export const showsOneEvent = (pathname: string) =>
 	EVENT_PAGES.some((page) => pathname.startsWith(page));
+
+/**
+ * Event pages that ask which event first when none is chosen. One order
+ * opens to its own event, so a link to it still opens straight away.
+ */
+export const asksForEvent = (pathname: string) =>
+	showsOneEvent(pathname) &&
+	!/^\/admin\/orders\/(?!new\/?$)[^/]+/.test(pathname);
 
 /** Switches the event in view, then loads every page's data again. */
 export function useViewEvent() {
@@ -81,138 +102,472 @@ function daysLabel(event: PickerEvent) {
 		: `${shortDeliveryDate(first)} – ${shortDeliveryDate(last)}`;
 }
 
-const itemClass =
-	"flex w-full cursor-pointer select-none items-start gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-petal-900/80 outline-none transition-colors data-[highlighted]:bg-petal-100 data-[highlighted]:text-petal-900 data-[checked]:text-petal-900";
+/** One row of the picker or the choose page: an event, or no event's orders. */
+interface Choice {
+	id: string;
+	name: string;
+	status: EventStatus | "none";
+	orders: number;
+	/** Second line: "3 orders · Nov 14 – 15". */
+	detail: string;
+	days: string;
+}
+
+/** What there is to look at, in `sortEvents` order, no event's orders last. */
+function choices(data: EventPickerData): Choice[] {
+	const list: Choice[] = data.events.map((event) => ({
+		id: event.id,
+		name: event.name,
+		status: event.status,
+		orders: event.orders,
+		detail: `${ordersLabel(event.orders)} · ${daysLabel(event)}`,
+		days: daysLabel(event),
+	}));
+	if (data.eventless > 0 || (!viewing(data) && !data.needsChoice))
+		list.push({
+			id: NO_EVENT,
+			name: "No event",
+			status: "none",
+			orders: data.eventless,
+			detail: `${ordersLabel(data.eventless)} placed while no event was current`,
+			days: "—",
+		});
+	return list;
+}
+
+const matching = (list: Choice[], query: string) => {
+	const words = query.trim().toLowerCase();
+	return words
+		? list.filter((choice) => choice.name.toLowerCase().includes(words))
+		: list;
+};
+
+const GROUP_LABELS = {
+	current: "Current",
+	upcoming: "Upcoming",
+	done: "Done",
+	none: "Without an event",
+} as const;
+
+function SearchIcon(props: { class?: string }) {
+	return (
+		<svg
+			aria-hidden="true"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="1.8"
+			stroke-linecap="round"
+			class={props.class}
+		>
+			<circle cx="11" cy="11" r="6.5" />
+			<path d="m20 20-4.2-4.2" />
+		</svg>
+	);
+}
+
+/** Up and down chevrons: this opens a list to switch between. */
+function SwitchIcon(props: { class?: string }) {
+	return (
+		<svg
+			aria-hidden="true"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="1.8"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+			class={props.class}
+		>
+			<path d="m8 9.5 4-4 4 4M8 14.5l4 4 4-4" />
+		</svg>
+	);
+}
+
+/** "current", "done": the small tag beside the event's name, like a plan. */
+function StatusTag(props: { status: EventStatus }) {
+	return (
+		<span
+			class={cn(
+				"shrink-0 rounded-full border px-2 py-px text-[0.6875rem] font-medium lowercase leading-4",
+				props.status === "current" &&
+					"border-success-foreground/30 bg-success text-success-foreground",
+				props.status === "upcoming" &&
+					"border-petal-200 bg-petal-50 text-petal-700",
+				props.status === "done" &&
+					"border-petal-900/15 bg-white text-petal-900/60",
+			)}
+		>
+			{EVENT_STATUSES[props.status].label}
+		</span>
+	);
+}
 
 /**
- * Top bar: which event's orders, reports and cards the admin shows. A new
- * event starts empty, numbered from #1; earlier ones stay a click away.
+ * The top bar's switcher, at the start of the bar like a site's name in a
+ * hosting dashboard: which event the orders, reports, cards and florists'
+ * bouquets are for, a search to switch, and a way to all events.
  */
 export function EventPicker(props: {
 	data: EventPickerData;
 	canManage: boolean;
-	onManage: () => void;
 }) {
 	const { view, busy } = useViewEvent();
-	const shown = () => viewing(props.data);
+	const [open, setOpen] = createSignal(false);
+	const [query, setQuery] = createSignal("");
+	const [active, setActive] = createSignal(0);
+	const listId = createUniqueId();
+	let input: HTMLInputElement | undefined;
+
+	const shown = () =>
+		props.data.needsChoice ? undefined : viewing(props.data);
 	const label = () =>
-		shown()?.name ?? (props.data.events.length ? "No event" : "All orders");
+		props.data.needsChoice
+			? "Choose an event"
+			: (shown()?.name ??
+				(props.data.events.length ? "No event" : "All orders"));
 	const status = (): EventStatus | "none" => shown()?.status ?? "none";
 	const statusWord = () => {
 		const event = shown();
 		return event ? `, ${EVENT_STATUSES[event.status].label.toLowerCase()}` : "";
 	};
+	const selectedId = () =>
+		props.data.needsChoice ? undefined : (props.data.viewingId ?? NO_EVENT);
+
+	const results = () => matching(choices(props.data), query());
 	const groups = () =>
-		(["current", "upcoming", "done"] as const)
+		(["current", "upcoming", "done", "none"] as const)
 			.map((key) => ({
 				key,
-				events: props.data.events.filter((event) => event.status === key),
+				items: results().filter((choice) => choice.status === key),
 			}))
-			.filter((group) => group.events.length > 0);
+			.filter((group) => group.items.length > 0);
+	// The flat order the arrow keys walk, same as the groups show.
+	const flat = () => groups().flatMap((group) => group.items);
+	const optionId = (id: string) => `${listId}-${id}`;
+
+	createEffect(() => {
+		// A new search starts at its first match.
+		query();
+		setActive(0);
+	});
+
+	const choose = (id: string) => {
+		setOpen(false);
+		if (id !== selectedId()) void view(id);
+	};
+
+	const onKeyDown = (event: KeyboardEvent) => {
+		const count = flat().length;
+		if (!count) return;
+		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+			event.preventDefault();
+			const step = event.key === "ArrowDown" ? 1 : -1;
+			setActive((i) => (i + step + count) % count);
+			document
+				.getElementById(optionId(flat()[active()].id))
+				?.scrollIntoView({ block: "nearest" });
+		} else if (event.key === "Enter") {
+			event.preventDefault();
+			const choice = flat()[active()];
+			if (choice) choose(choice.id);
+		}
+	};
 
 	return (
 		<Show when={props.data.events.length > 0}>
-			<DropdownMenu.Root placement="bottom-end" gutter={6}>
-				<DropdownMenu.Trigger
+			<PopoverPrimitive.Root
+				placement="bottom-start"
+				gutter={6}
+				open={open()}
+				onOpenChange={(next) => {
+					setOpen(next);
+					if (next) {
+						setQuery("");
+						// Start on the event in view, so Enter keeps it.
+						const at = flat().findIndex((c) => c.id === selectedId());
+						setActive(Math.max(0, at));
+					}
+				}}
+			>
+				<PopoverPrimitive.Trigger
 					class={cn(
-						"flex h-10 min-w-0 max-w-[8.5rem] items-center gap-1.5 rounded-full border border-petal-200 bg-white pr-2 pl-3 sm:max-w-[16rem] sm:gap-2 sm:pr-2.5 text-sm text-petal-900 outline-none transition-colors hover:border-petal-300 hover:bg-petal-50 focus-visible:ring-2 focus-visible:ring-petal-500 data-[expanded]:bg-petal-50",
+						"flex h-10 min-w-0 max-w-[calc(100vw-8rem)] items-center gap-2 rounded-xl px-2.5 text-sm text-petal-900 outline-none transition-colors hover:bg-petal-100 focus-visible:ring-2 focus-visible:ring-petal-500 data-[expanded]:bg-petal-100 sm:max-w-[20rem]",
+						props.data.needsChoice &&
+							"border border-dashed border-petal-300 bg-petal-50",
 						busy() && "opacity-60",
 					)}
 					aria-label={`Event in view: ${label()}${statusWord()}. Change event`}
 				>
-					<StatusDot status={status()} />
-					<span class="min-w-0 truncate font-medium">{label()}</span>
-					<svg
-						aria-hidden="true"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="1.8"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						class="size-4 shrink-0 text-petal-900/50"
+					<Show
+						when={shown()}
+						fallback={
+							<AdminIcons.events class="size-4 shrink-0 text-petal-700" />
+						}
 					>
-						<path d="m7 10 5 5 5-5" />
-					</svg>
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Portal>
-					<DropdownMenu.Content class="z-50 max-h-[min(32rem,calc(100dvh-5rem))] w-[min(20rem,calc(100vw-1.5rem))] origin-[var(--kb-menu-content-transform-origin)] overflow-y-auto overscroll-contain rounded-2xl border border-petal-100 bg-white p-1.5 text-petal-900 shadow-[0_16px_40px_-16px_rgb(92_31_49/0.35)] outline-none data-[expanded]:animate-in data-[expanded]:fade-in-0 data-[expanded]:zoom-in-95 data-[closed]:animate-out data-[closed]:fade-out-0 data-[closed]:zoom-out-95">
-						<p class="px-3 pt-2 pb-2.5 text-xs text-petal-900/70">
-							Orders, reports, cards and florists’ bouquets show the event you
-							pick here.
-						</p>
-						<DropdownMenu.RadioGroup
-							value={props.data.viewingId ?? NO_EVENT}
-							onChange={(id) => {
-								if (id !== (props.data.viewingId ?? NO_EVENT)) void view(id);
-							}}
+						<StatusDot status={status()} />
+					</Show>
+					<span class="min-w-0 truncate font-semibold">{label()}</span>
+					<Show when={shown()}>
+						{(event) => (
+							<span class="hidden sm:contents">
+								<StatusTag status={event().status} />
+							</span>
+						)}
+					</Show>
+					<SwitchIcon class="size-4 shrink-0 text-petal-900/50" />
+				</PopoverPrimitive.Trigger>
+				<PopoverPrimitive.Portal>
+					<PopoverPrimitive.Content
+						class="z-50 flex max-h-[min(32rem,calc(100dvh-5rem))] w-[min(22rem,calc(100vw-1.5rem))] origin-[var(--kb-popover-content-transform-origin)] flex-col overflow-hidden rounded-2xl border border-petal-100 bg-white text-petal-900 shadow-[0_16px_40px_-16px_rgb(92_31_49/0.35)] outline-none data-[expanded]:animate-in data-[expanded]:fade-in-0 data-[expanded]:zoom-in-95 data-[closed]:animate-out data-[closed]:fade-out-0 data-[closed]:zoom-out-95"
+						onOpenAutoFocus={(event) => {
+							event.preventDefault();
+							input?.focus();
+						}}
+					>
+						<PopoverPrimitive.Title class="sr-only">
+							Switch event
+						</PopoverPrimitive.Title>
+						<div class="flex items-center gap-2.5 border-b border-petal-100 px-4">
+							<SearchIcon class="size-4 shrink-0 text-petal-900/45" />
+							<input
+								ref={input}
+								type="text"
+								role="combobox"
+								aria-label="Search events"
+								aria-expanded="true"
+								aria-controls={listId}
+								aria-autocomplete="list"
+								aria-activedescendant={
+									flat()[active()] ? optionId(flat()[active()].id) : undefined
+								}
+								autocomplete="off"
+								spellcheck={false}
+								value={query()}
+								onInput={(e) => setQuery(e.currentTarget.value)}
+								onKeyDown={onKeyDown}
+								placeholder="Search events…"
+								class="h-12 w-full bg-transparent text-base outline-none placeholder:text-petal-900/40 sm:text-sm"
+							/>
+						</div>
+						<div
+							id={listId}
+							role="listbox"
+							aria-label="Events"
+							class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5"
 						>
-							<For each={groups()}>
-								{(group) => (
-									<DropdownMenu.Group class="pb-1">
-										<DropdownMenu.GroupLabel class="px-3 pt-1.5 pb-1 text-[0.6875rem] font-medium uppercase tracking-[0.05em] text-petal-900/70">
-											{EVENT_STATUSES[group.key].label}
-										</DropdownMenu.GroupLabel>
-										<For each={group.events}>
-											{(event) => (
-												<DropdownMenu.RadioItem
-													value={event.id}
-													class={itemClass}
-													closeOnSelect
-												>
-													<StatusDot status={event.status} class="mt-1.5" />
-													<span class="min-w-0 flex-1">
-														<span class="block truncate font-medium">
-															{event.name}
-														</span>
-														<span class="block text-xs tabular-nums text-petal-900/70">
-															{ordersLabel(event.orders)} · {daysLabel(event)}
-														</span>
-													</span>
-													<DropdownMenu.ItemIndicator class="mt-0.5 shrink-0 text-petal-700">
-														<CheckIcon class="size-4" />
-													</DropdownMenu.ItemIndicator>
-												</DropdownMenu.RadioItem>
-											)}
-										</For>
-									</DropdownMenu.Group>
-								)}
-							</For>
-							<Show when={props.data.eventless > 0 || !shown()}>
-								<DropdownMenu.Separator class="mx-1.5 my-1 border-petal-100" />
-								<DropdownMenu.RadioItem
-									value={NO_EVENT}
-									class={itemClass}
-									closeOnSelect
-								>
-									<StatusDot status="none" class="mt-1.5" />
-									<span class="min-w-0 flex-1">
-										<span class="block font-medium">No event</span>
-										<span class="block text-xs tabular-nums text-petal-900/70">
-											{ordersLabel(props.data.eventless)} placed while no event
-											was current
-										</span>
-									</span>
-									<DropdownMenu.ItemIndicator class="mt-0.5 shrink-0 text-petal-700">
-										<CheckIcon class="size-4" />
-									</DropdownMenu.ItemIndicator>
-								</DropdownMenu.RadioItem>
-							</Show>
-						</DropdownMenu.RadioGroup>
-						<Show when={props.canManage}>
-							<DropdownMenu.Separator class="mx-1.5 my-1 border-petal-100" />
-							<DropdownMenu.Item
-								class="flex w-full cursor-pointer select-none items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm text-petal-900/80 outline-none transition-colors data-[highlighted]:bg-petal-100 data-[highlighted]:text-petal-900"
-								onSelect={props.onManage}
+							<Show
+								when={flat().length}
+								fallback={
+									<p class="px-3 py-6 text-center text-sm text-petal-900/55">
+										No event matches “{query().trim()}”
+									</p>
+								}
 							>
-								<AdminIcons.events class="size-5" />
-								Manage events
-							</DropdownMenu.Item>
-						</Show>
-					</DropdownMenu.Content>
-				</DropdownMenu.Portal>
-			</DropdownMenu.Root>
+								<For each={groups()}>
+									{(group) => (
+										// biome-ignore lint/a11y/useSemanticElements: a group of options in a listbox, not a form's fieldset
+										<div
+											role="group"
+											aria-label={GROUP_LABELS[group.key]}
+											class="pb-1"
+										>
+											<p
+												aria-hidden="true"
+												class="px-3 pt-1.5 pb-1 text-[0.6875rem] font-medium uppercase tracking-[0.05em] text-petal-900/60"
+											>
+												{GROUP_LABELS[group.key]}
+											</p>
+											<For each={group.items}>
+												{(choice) => {
+													const index = () => flat().indexOf(choice);
+													const selected = () => choice.id === selectedId();
+													return (
+														// biome-ignore lint/a11y/useKeyWithClickEvents: the search box's arrow keys and Enter pick options
+														<div
+															id={optionId(choice.id)}
+															role="option"
+															tabIndex={-1}
+															aria-selected={selected()}
+															onPointerMove={() => setActive(index())}
+															onClick={() => choose(choice.id)}
+															class={cn(
+																"flex cursor-pointer select-none items-start gap-3 rounded-xl px-3 py-2.5 text-sm text-petal-900/80 transition-colors",
+																active() === index() &&
+																	"bg-petal-100 text-petal-900",
+																selected() && "text-petal-900",
+															)}
+														>
+															<StatusDot
+																status={choice.status}
+																class="mt-1.5"
+															/>
+															<span class="min-w-0 flex-1">
+																<span class="block truncate font-medium">
+																	{choice.name}
+																</span>
+																<span class="block text-xs tabular-nums text-petal-900/65">
+																	{choice.detail}
+																</span>
+															</span>
+															<Show when={selected()}>
+																<CheckIcon class="mt-0.5 size-4 shrink-0 text-petal-700" />
+															</Show>
+														</div>
+													);
+												}}
+											</For>
+										</div>
+									)}
+								</For>
+							</Show>
+						</div>
+						<div class="flex items-center justify-between gap-3 border-t border-petal-100 px-4 py-2.5 text-xs">
+							<span class="tabular-nums text-petal-900/60">
+								{props.data.events.length}{" "}
+								{props.data.events.length === 1 ? "event" : "events"}
+							</span>
+							<Show when={props.canManage}>
+								<Link
+									to="/admin/events"
+									onClick={() => setOpen(false)}
+									class="inline-flex items-center gap-1 rounded font-medium text-petal-900 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-petal-500"
+								>
+									Go to all events
+									<span aria-hidden="true">→</span>
+								</Link>
+							</Show>
+						</div>
+					</PopoverPrimitive.Content>
+				</PopoverPrimitive.Portal>
+			</PopoverPrimitive.Root>
 		</Show>
+	);
+}
+
+/**
+ * In place of an event page while this device hasn't chosen an event: every
+ * event to pick from, like picking a site before its settings. Picking one
+ * opens the page asked for, and the top bar switches from then on.
+ */
+export function ChooseEvent(props: {
+	data: EventPickerData;
+	canManage: boolean;
+}) {
+	const { view, busy } = useViewEvent();
+	const [query, setQuery] = createSignal("");
+	const all = () => choices(props.data);
+	const rows = () => matching(all(), query());
+
+	return (
+		<div class="mx-auto max-w-5xl pb-16">
+			<PageHeader
+				title="Choose an event"
+				description="Orders, reports, cards and florists’ bouquets show one event at a time. Pick the one to work on; you can switch any time from the top bar."
+				actions={
+					<Show when={props.canManage}>
+						<Link to="/admin/events" class={adminButton.secondary}>
+							<AdminIcons.events class="size-4" />
+							Manage events
+						</Link>
+					</Show>
+				}
+			/>
+			<label class="mb-3 flex h-11 items-center gap-2.5 rounded-xl border border-petal-200 bg-white px-3 focus-within:border-petal-500 focus-within:ring-2 focus-within:ring-petal-500/30">
+				<SearchIcon class="size-4 shrink-0 text-petal-900/45" />
+				<span class="sr-only">Search by event name</span>
+				<input
+					type="search"
+					value={query()}
+					onInput={(e) => setQuery(e.currentTarget.value)}
+					placeholder="Search by event name…"
+					class="h-full w-full bg-transparent text-base outline-none placeholder:text-petal-900/40 sm:text-sm"
+				/>
+			</label>
+			<div class={cn(adminCard, "overflow-hidden")}>
+				<table class="w-full text-left text-sm">
+					<thead class="border-b border-petal-100 text-xs text-petal-900/60">
+						<tr>
+							<th scope="col" class="px-5 py-3 font-medium">
+								Event
+							</th>
+							<th scope="col" class="px-5 py-3 font-medium">
+								Status
+							</th>
+							<th
+								scope="col"
+								class="hidden px-5 py-3 font-medium sm:table-cell"
+							>
+								Delivery
+							</th>
+							<th
+								scope="col"
+								class="hidden px-5 py-3 text-right font-medium sm:table-cell"
+							>
+								Orders
+							</th>
+						</tr>
+					</thead>
+					<tbody class="divide-y divide-petal-100">
+						<For
+							each={rows()}
+							fallback={
+								<tr>
+									<td
+										colspan="4"
+										class="px-5 py-10 text-center text-petal-900/55"
+									>
+										No event matches “{query().trim()}”
+									</td>
+								</tr>
+							}
+						>
+							{(choice) => (
+								<tr
+									class="cursor-pointer transition-colors hover:bg-petal-50"
+									onClick={() => !busy() && void view(choice.id)}
+								>
+									<td class="px-5 py-3.5">
+										<button
+											type="button"
+											disabled={busy()}
+											onClick={(e) => {
+												e.stopPropagation();
+												void view(choice.id);
+											}}
+											class="flex items-center gap-2.5 rounded text-left font-medium text-petal-900 underline decoration-petal-900/25 underline-offset-4 outline-none hover:decoration-petal-900 focus-visible:ring-2 focus-visible:ring-petal-500"
+										>
+											<StatusDot status={choice.status} />
+											{choice.name}
+										</button>
+										<span class="mt-0.5 block pl-[1.125rem] text-xs tabular-nums text-petal-900/60 sm:hidden">
+											{choice.detail}
+										</span>
+									</td>
+									<td class="px-5 py-3.5">
+										<Show
+											when={choice.status !== "none" && choice.status}
+											fallback={<span class="text-petal-900/50">—</span>}
+										>
+											{(status) => <EventStatusBadge status={status()} />}
+										</Show>
+									</td>
+									<td class="hidden px-5 py-3.5 tabular-nums text-petal-900/75 sm:table-cell">
+										{choice.days}
+									</td>
+									<td class="hidden px-5 py-3.5 text-right tabular-nums text-petal-900/75 sm:table-cell">
+										{choice.orders.toLocaleString()}
+									</td>
+								</tr>
+							)}
+						</For>
+					</tbody>
+				</table>
+			</div>
+			<p class="mt-3 text-sm tabular-nums text-petal-900/60">
+				Showing {rows().length} of {all().length}
+			</p>
+		</div>
 	);
 }
 
@@ -243,6 +598,7 @@ export function ViewedEventNotice(props: { data: EventPickerData }) {
 	const current = () =>
 		props.data.events.find((event) => event.id === props.data.currentId);
 	const message = () => {
+		if (props.data.needsChoice) return "";
 		const event = shown();
 		if (!event)
 			return props.data.events.length
