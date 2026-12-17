@@ -725,6 +725,7 @@ function AdminLayout() {
 								<ChooseEvent
 									data={eventPicker()}
 									canManage={can(user(), "events.view")}
+									canAdd={can(user(), "events.manage")}
 								/>
 							}
 						>

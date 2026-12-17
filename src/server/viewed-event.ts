@@ -3,7 +3,12 @@ import { getCookie, setCookie } from "@tanstack/solid-start/server";
 import { type ShopEvent, sortEvents } from "~/lib/events";
 import { getDb } from "./db";
 import { getDeliveryDates } from "./delivery-dates-repo";
-import { eventOrderCounts, getEvent, listEvents } from "./events-repo";
+import {
+	currentEvent,
+	eventOrderCounts,
+	getEvent,
+	listEvents,
+} from "./events-repo";
 
 /**
  * Which event the admin is looking at: orders, reports, cards and florists'
@@ -22,8 +27,24 @@ export const NO_EVENT = "none";
  */
 export const FOLLOW_CURRENT = "current";
 
+/**
+ * The id in view before anything is chosen: no order has it, so event pages
+ * load empty rather than show an event nobody picked.
+ */
+const NOTHING = "(nothing chosen)";
+
+const UNCHOSEN: ViewedEvent = {
+	id: NOTHING,
+	event: null,
+	picked: false,
+	chosen: false,
+};
+
 export interface ViewedEvent {
-	/** The event's id; null: orders placed when no event was current. */
+	/**
+	 * The event's id; null: orders placed when no event was current. Before
+	 * anything is chosen, an id no order has.
+	 */
 	id: string | null;
 	/** Null with `id` null. */
 	event: ShopEvent | null;
@@ -52,22 +73,26 @@ function anyEventlessOrders(): boolean {
 }
 
 /**
- * The event in view: the one picked, if it's still there; else the current
- * event; else the next upcoming one (a fresh start while it's prepared);
- * else the latest that's done. No events at all: orders without one.
+ * The event in view: the one picked, if it's still there; or the current
+ * event, for a device that follows it. Nothing chosen, what was chosen is
+ * gone, or following the current event while none is: nothing, so event
+ * pages ask which event instead of showing one nobody picked.
  */
 export function viewedEvent(): ViewedEvent {
 	const picked = getCookie(COOKIE);
 	if (picked === NO_EVENT && anyEventlessOrders())
 		return { id: null, event: null, picked: true, chosen: true };
-	if (picked === FOLLOW_CURRENT) return { ...defaultEvent(), chosen: true };
+	if (picked === FOLLOW_CURRENT) {
+		const current = currentEvent();
+		return current
+			? { id: current.id, event: current, picked: false, chosen: true }
+			: UNCHOSEN;
+	}
 	if (picked && picked !== NO_EVENT) {
 		const event = getEvent(picked);
 		if (event) return { id: event.id, event, picked: true, chosen: true };
 	}
-	// Never chosen, or what was chosen is gone: shown meanwhile, but not
-	// taken as a choice.
-	return defaultEvent();
+	return UNCHOSEN;
 }
 
 /** The event in view when none is picked, e.g. on a florist's own link. */

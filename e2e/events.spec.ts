@@ -55,19 +55,24 @@ test("with no current event the shop only shows, and takes no orders", async () 
 	);
 });
 
-test("with no events, the admin says so and offers to add one", async () => {
+test("with no events, event pages are empty and offer to add one", async () => {
 	await go(admin, "/admin/orders");
-	const notice = admin.getByRole("region", { name: "No event right now" });
-	await expect(notice).toContainText("No event yet");
-	await expect(notice).toContainText("The shop is view only");
+	const empty = admin.getByRole("region", { name: "No events yet" });
+	await expect(empty).toContainText("The shop is view only");
+	// One message, not a banner on top of it.
+	await expect(
+		admin.getByRole("region", { name: "No event right now" }),
+	).toHaveCount(0);
+	await expect(
+		admin.getByRole("heading", { level: 1, name: "Orders" }),
+	).toHaveCount(0);
 	await expect(picker(admin)).toHaveAccessibleName(/No event, no events yet/);
 	await picker(admin).click();
-	await expect(admin.getByText("No events yet")).toBeVisible();
 	await expect(
 		admin.getByRole("dialog").getByRole("link", { name: "+ Add an event" }),
 	).toBeVisible();
 	await admin.keyboard.press("Escape");
-	await notice.getByRole("link", { name: "+ Add an event" }).click();
+	await empty.getByRole("link", { name: "+ Add an event" }).click();
 	await expect(admin).toHaveURL(/\/admin\/events\/new/);
 });
 
@@ -393,11 +398,23 @@ test("stopping the current event asks first, then the shop is view only", async 
 		0,
 	);
 
-	// The admin says there's no event right now, and what it's showing.
+	// Following the current event and none is: no event's data, until one
+	// is picked, on every event page.
 	await go(admin, "/admin/orders");
 	const notice = admin.getByRole("region", { name: "No event right now" });
 	await expect(notice).toContainText("No event right now");
 	await expect(notice).toContainText("until you make an event current");
+	await expect(
+		admin.getByRole("heading", { name: "Choose an event" }),
+	).toBeVisible();
+	await expect(admin.getByText("Dizon")).toHaveCount(0);
+	for (const path of ["/admin/cards", "/admin/reports", "/admin/florists"]) {
+		await go(admin, path);
+		await expect(
+			admin.getByRole("heading", { name: "Choose an event" }),
+			path,
+		).toBeVisible();
+	}
 	await expect(
 		admin.getByRole("region", { name: "Event in view" }),
 	).toHaveCount(0);

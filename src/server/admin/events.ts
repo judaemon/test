@@ -211,16 +211,15 @@ export const getEventPickerFn = createServerFn({ method: "GET" }).handler(
 		const eventless = eventlessOrderCount();
 		return {
 			events,
-			viewingId: viewed.id,
+			viewingId: viewed.chosen ? viewed.id : null,
 			currentId: currentEvent()?.id ?? null,
 			/** Orders placed when no event was current, cancelled ones aside. */
 			eventless,
 			/**
-			 * Event pages ask which event first: nothing chosen on this device
-			 * yet, and more than one thing to choose from.
+			 * Nothing chosen on this device (or it follows the current event and
+			 * none is): event pages show no data, and ask which event first.
 			 */
-			needsChoice:
-				!viewed.chosen && events.length + (eventless > 0 ? 1 : 0) > 1,
+			needsChoice: !viewed.chosen,
 		};
 	},
 );

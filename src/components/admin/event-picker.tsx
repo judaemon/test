@@ -225,7 +225,11 @@ export function EventPicker(props: {
 	const shown = () =>
 		props.data.needsChoice ? undefined : viewing(props.data);
 	const label = () =>
-		props.data.needsChoice ? "Choose an event" : (shown()?.name ?? "No event");
+		props.data.needsChoice
+			? props.data.events.length || props.data.eventless
+				? "Choose an event"
+				: "No event"
+			: (shown()?.name ?? "No event");
 	/** No event is current: the shop is view only. */
 	const noneRunning = () => !props.data.currentId;
 	const noEvents = () => props.data.events.length === 0;
@@ -527,7 +531,12 @@ export function NoEventNotice(props: {
 	};
 
 	return (
-		<Show when={!props.data.currentId}>
+		<Show
+			when={
+				!props.data.currentId &&
+				!(props.data.needsChoice && noEvents() && !props.data.eventless)
+			}
+		>
 			<section
 				aria-label="No event right now"
 				class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-petal-200 bg-white px-4 py-3.5 text-sm print:hidden"
@@ -550,7 +559,7 @@ export function NoEventNotice(props: {
 				<Show
 					when={noEvents()}
 					fallback={
-						<Show when={props.canManage}>
+						<Show when={props.canManage && !props.data.needsChoice}>
 							<Link
 								to="/admin/events"
 								class={cn(adminButton.secondary, "shrink-0")}
@@ -583,6 +592,7 @@ export function NoEventNotice(props: {
 export function ChooseEvent(props: {
 	data: EventPickerData;
 	canManage: boolean;
+	canAdd: boolean;
 }) {
 	const { view, busy } = useViewEvent();
 	const [query, setQuery] = createSignal("");
@@ -590,114 +600,146 @@ export function ChooseEvent(props: {
 	const rows = () => matching(all(), query());
 
 	return (
-		<div class="mx-auto max-w-5xl pb-16">
-			<PageHeader
-				title="Choose an event"
-				description="Orders, reports, cards and florists’ bouquets show one event at a time. Pick the one to work on; you can switch any time from the top bar."
-				actions={
-					<Show when={props.canManage}>
-						<Link to="/admin/events" class={adminButton.secondary}>
-							<AdminIcons.events class="size-4" />
-							Manage events
+		<Show
+			when={all().length > 0}
+			fallback={
+				// No events, and no orders without one: nothing to show at all.
+				<section
+					aria-label="No events yet"
+					class={cn(adminCard, "mx-auto max-w-xl px-6 py-14 text-center")}
+				>
+					<span class="mx-auto flex size-12 items-center justify-center rounded-full bg-petal-50 text-petal-700">
+						<AdminIcons.events class="size-6" />
+					</span>
+					<h1 class="mt-4 font-display type-soft text-2xl font-semibold">
+						No events yet
+					</h1>
+					<p class="mx-auto mt-2 max-w-sm text-sm text-petal-900/70">
+						The shop is view only and isn’t taking orders. Add an event and make
+						it current: its orders, reports, cards and florists’ bouquets show
+						here.
+					</p>
+					<Show when={props.canAdd}>
+						<Link
+							to="/admin/events/$eventId"
+							params={{ eventId: "new" }}
+							class={cn(adminButton.primary, "mt-6")}
+						>
+							+ Add an event
 						</Link>
 					</Show>
-				}
-			/>
-			<label class="mb-3 flex h-11 items-center gap-2.5 rounded-xl border border-petal-200 bg-white px-3 focus-within:border-petal-500 focus-within:ring-2 focus-within:ring-petal-500/30">
-				<SearchIcon class="size-4 shrink-0 text-petal-900/45" />
-				<span class="sr-only">Search by event name</span>
-				<input
-					type="search"
-					value={query()}
-					onInput={(e) => setQuery(e.currentTarget.value)}
-					placeholder="Search by event name…"
-					class="h-full w-full bg-transparent text-base outline-none placeholder:text-petal-900/40 sm:text-sm"
+				</section>
+			}
+		>
+			<div class="mx-auto max-w-5xl pb-16">
+				<PageHeader
+					title="Choose an event"
+					description="Orders, reports, cards and florists’ bouquets show one event at a time. Pick the one to work on; you can switch any time from the top bar."
+					actions={
+						<Show when={props.canManage}>
+							<Link to="/admin/events" class={adminButton.secondary}>
+								<AdminIcons.events class="size-4" />
+								Manage events
+							</Link>
+						</Show>
+					}
 				/>
-			</label>
-			<div class={cn(adminCard, "overflow-hidden")}>
-				<table class="w-full text-left text-sm">
-					<thead class="border-b border-petal-100 text-xs text-petal-900/60">
-						<tr>
-							<th scope="col" class="px-5 py-3 font-medium">
-								Event
-							</th>
-							<th scope="col" class="px-5 py-3 font-medium">
-								Status
-							</th>
-							<th
-								scope="col"
-								class="hidden px-5 py-3 font-medium sm:table-cell"
-							>
-								Delivery
-							</th>
-							<th
-								scope="col"
-								class="hidden px-5 py-3 text-right font-medium sm:table-cell"
-							>
-								Orders
-							</th>
-						</tr>
-					</thead>
-					<tbody class="divide-y divide-petal-100">
-						<For
-							each={rows()}
-							fallback={
-								<tr>
-									<td
-										colspan="4"
-										class="px-5 py-10 text-center text-petal-900/55"
-									>
-										No event matches “{query().trim()}”
-									</td>
-								</tr>
-							}
-						>
-							{(choice) => (
-								<tr
-									class="cursor-pointer transition-colors hover:bg-petal-50"
-									onClick={() => !busy() && void view(choice.id)}
+				<label class="mb-3 flex h-11 items-center gap-2.5 rounded-xl border border-petal-200 bg-white px-3 focus-within:border-petal-500 focus-within:ring-2 focus-within:ring-petal-500/30">
+					<SearchIcon class="size-4 shrink-0 text-petal-900/45" />
+					<span class="sr-only">Search by event name</span>
+					<input
+						type="search"
+						value={query()}
+						onInput={(e) => setQuery(e.currentTarget.value)}
+						placeholder="Search by event name…"
+						class="h-full w-full bg-transparent text-base outline-none placeholder:text-petal-900/40 sm:text-sm"
+					/>
+				</label>
+				<div class={cn(adminCard, "overflow-hidden")}>
+					<table class="w-full text-left text-sm">
+						<thead class="border-b border-petal-100 text-xs text-petal-900/60">
+							<tr>
+								<th scope="col" class="px-5 py-3 font-medium">
+									Event
+								</th>
+								<th scope="col" class="px-5 py-3 font-medium">
+									Status
+								</th>
+								<th
+									scope="col"
+									class="hidden px-5 py-3 font-medium sm:table-cell"
 								>
-									<td class="px-5 py-3.5">
-										<button
-											type="button"
-											disabled={busy()}
-											onClick={(e) => {
-												e.stopPropagation();
-												void view(choice.id);
-											}}
-											class="flex items-center gap-2.5 rounded text-left font-medium text-petal-900 underline decoration-petal-900/25 underline-offset-4 outline-none hover:decoration-petal-900 focus-visible:ring-2 focus-visible:ring-petal-500"
+									Delivery
+								</th>
+								<th
+									scope="col"
+									class="hidden px-5 py-3 text-right font-medium sm:table-cell"
+								>
+									Orders
+								</th>
+							</tr>
+						</thead>
+						<tbody class="divide-y divide-petal-100">
+							<For
+								each={rows()}
+								fallback={
+									<tr>
+										<td
+											colspan="4"
+											class="px-5 py-10 text-center text-petal-900/55"
 										>
-											<StatusDot status={choice.status} />
-											{choice.name}
-										</button>
-										<span class="mt-0.5 block pl-[1.125rem] text-xs tabular-nums text-petal-900/60 sm:hidden">
-											{choice.detail}
-										</span>
-									</td>
-									<td class="px-5 py-3.5">
-										<Show
-											when={choice.status !== "none" && choice.status}
-											fallback={<span class="text-petal-900/50">—</span>}
-										>
-											{(status) => <EventStatusBadge status={status()} />}
-										</Show>
-									</td>
-									<td class="hidden px-5 py-3.5 tabular-nums text-petal-900/75 sm:table-cell">
-										{choice.days}
-									</td>
-									<td class="hidden px-5 py-3.5 text-right tabular-nums text-petal-900/75 sm:table-cell">
-										{choice.orders.toLocaleString()}
-									</td>
-								</tr>
-							)}
-						</For>
-					</tbody>
-				</table>
+											No event matches “{query().trim()}”
+										</td>
+									</tr>
+								}
+							>
+								{(choice) => (
+									<tr
+										class="cursor-pointer transition-colors hover:bg-petal-50"
+										onClick={() => !busy() && void view(choice.id)}
+									>
+										<td class="px-5 py-3.5">
+											<button
+												type="button"
+												disabled={busy()}
+												onClick={(e) => {
+													e.stopPropagation();
+													void view(choice.id);
+												}}
+												class="flex items-center gap-2.5 rounded text-left font-medium text-petal-900 underline decoration-petal-900/25 underline-offset-4 outline-none hover:decoration-petal-900 focus-visible:ring-2 focus-visible:ring-petal-500"
+											>
+												<StatusDot status={choice.status} />
+												{choice.name}
+											</button>
+											<span class="mt-0.5 block pl-[1.125rem] text-xs tabular-nums text-petal-900/60 sm:hidden">
+												{choice.detail}
+											</span>
+										</td>
+										<td class="px-5 py-3.5">
+											<Show
+												when={choice.status !== "none" && choice.status}
+												fallback={<span class="text-petal-900/50">—</span>}
+											>
+												{(status) => <EventStatusBadge status={status()} />}
+											</Show>
+										</td>
+										<td class="hidden px-5 py-3.5 tabular-nums text-petal-900/75 sm:table-cell">
+											{choice.days}
+										</td>
+										<td class="hidden px-5 py-3.5 text-right tabular-nums text-petal-900/75 sm:table-cell">
+											{choice.orders.toLocaleString()}
+										</td>
+									</tr>
+								)}
+							</For>
+						</tbody>
+					</table>
+				</div>
+				<p class="mt-3 text-sm tabular-nums text-petal-900/60">
+					Showing {rows().length} of {all().length}
+				</p>
 			</div>
-			<p class="mt-3 text-sm tabular-nums text-petal-900/60">
-				Showing {rows().length} of {all().length}
-			</p>
-		</div>
+		</Show>
 	);
 }
 
