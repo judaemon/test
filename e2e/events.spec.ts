@@ -55,6 +55,22 @@ test("with no current event the shop only shows, and takes no orders", async () 
 	);
 });
 
+test("with no events, the admin says so and offers to add one", async () => {
+	await go(admin, "/admin/orders");
+	const notice = admin.getByRole("region", { name: "No event right now" });
+	await expect(notice).toContainText("No event yet");
+	await expect(notice).toContainText("The shop is view only");
+	await expect(picker(admin)).toHaveAccessibleName(/No event, no events yet/);
+	await picker(admin).click();
+	await expect(admin.getByText("No events yet")).toBeVisible();
+	await expect(
+		admin.getByRole("dialog").getByRole("link", { name: "+ Add an event" }),
+	).toBeVisible();
+	await admin.keyboard.press("Escape");
+	await notice.getByRole("link", { name: "+ Add an event" }).click();
+	await expect(admin).toHaveURL(/\/admin\/events\/new/);
+});
+
 test("making the first event current asks before opening the shop", async () => {
 	await newEvent(admin, { name: "Spring Ball", status: "Current" });
 	const confirm = admin.getByRole("alertdialog");
@@ -376,4 +392,18 @@ test("stopping the current event asks first, then the shop is view only", async 
 	await expect(shopper.getByRole("button", { name: "Add to Bag" })).toHaveCount(
 		0,
 	);
+
+	// The admin says there's no event right now, and what it's showing.
+	await go(admin, "/admin/orders");
+	const notice = admin.getByRole("region", { name: "No event right now" });
+	await expect(notice).toContainText("No event right now");
+	await expect(notice).toContainText("until you make an event current");
+	await expect(
+		admin.getByRole("region", { name: "Event in view" }),
+	).toHaveCount(0);
+	await picker(admin).click();
+	await expect(
+		admin.getByText("No event is running right now. The shop is view only."),
+	).toBeVisible();
+	await admin.keyboard.press("Escape");
 });

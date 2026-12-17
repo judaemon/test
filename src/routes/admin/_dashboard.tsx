@@ -25,6 +25,7 @@ import {
 	asksForEvent,
 	ChooseEvent,
 	EventPicker,
+	NoEventNotice,
 	showsOneEvent,
 	ViewedEventNotice,
 } from "~/components/admin/event-picker";
@@ -621,6 +622,7 @@ function AdminLayout() {
 							<EventPicker
 								data={eventPicker()}
 								canManage={can(user(), "events.view")}
+								canAdd={can(user(), "events.manage")}
 							/>
 							<span
 								aria-hidden="true"
@@ -635,7 +637,6 @@ function AdminLayout() {
 							// Phones: the event is the context; the page is in the menu.
 							(showsOneEvent(location().pathname) ||
 								location().pathname.startsWith("/admin/events")) &&
-								eventPicker().events.length > 0 &&
 								"hidden sm:block",
 						)}
 					>
@@ -705,6 +706,14 @@ function AdminLayout() {
 				</header>
 				<main class="min-w-0 px-4 py-6 sm:px-6 lg:px-8 lg:py-8 print:p-0">
 					<Show when={user()}>
+						{/* No event current: say so first, on every event page. */}
+						<Show when={showsOneEvent(location().pathname)}>
+							<NoEventNotice
+								data={eventPicker()}
+								canManage={can(user(), "events.view")}
+								canAdd={can(user(), "events.manage")}
+							/>
+						</Show>
 						{/* No event chosen on this device yet: ask, rather than guess. */}
 						<Show
 							when={

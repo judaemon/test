@@ -123,7 +123,8 @@ function choices(data: EventPickerData): Choice[] {
 		detail: `${ordersLabel(event.orders)} · ${daysLabel(event)}`,
 		days: daysLabel(event),
 	}));
-	if (data.eventless > 0 || (!viewing(data) && !data.needsChoice))
+	const nothing = !data.events.length && !data.eventless;
+	if (!nothing && (data.eventless > 0 || (!viewing(data) && !data.needsChoice)))
 		list.push({
 			id: NO_EVENT,
 			name: "No event",
@@ -211,6 +212,8 @@ function StatusTag(props: { status: EventStatus }) {
 export function EventPicker(props: {
 	data: EventPickerData;
 	canManage: boolean;
+	/** May add events: the empty state offers to. */
+	canAdd: boolean;
 }) {
 	const { view, busy } = useViewEvent();
 	const [open, setOpen] = createSignal(false);
@@ -222,14 +225,15 @@ export function EventPicker(props: {
 	const shown = () =>
 		props.data.needsChoice ? undefined : viewing(props.data);
 	const label = () =>
-		props.data.needsChoice
-			? "Choose an event"
-			: (shown()?.name ??
-				(props.data.events.length ? "No event" : "All orders"));
+		props.data.needsChoice ? "Choose an event" : (shown()?.name ?? "No event");
+	/** No event is current: the shop is view only. */
+	const noneRunning = () => !props.data.currentId;
+	const noEvents = () => props.data.events.length === 0;
 	const status = (): EventStatus | "none" => shown()?.status ?? "none";
 	const statusWord = () => {
 		const event = shown();
-		return event ? `, ${EVENT_STATUSES[event.status].label.toLowerCase()}` : "";
+		if (event) return `, ${EVENT_STATUSES[event.status].label.toLowerCase()}`;
+		return noEvents() ? ", no events yet" : "";
 	};
 	const selectedId = () =>
 		props.data.needsChoice ? undefined : (props.data.viewingId ?? NO_EVENT);
@@ -275,59 +279,90 @@ export function EventPicker(props: {
 	};
 
 	return (
-		<Show when={props.data.events.length > 0}>
-			<PopoverPrimitive.Root
-				placement="bottom-start"
-				gutter={6}
-				open={open()}
-				onOpenChange={(next) => {
-					setOpen(next);
-					if (next) {
-						setQuery("");
-						// Start on the event in view, so Enter keeps it.
-						const at = flat().findIndex((c) => c.id === selectedId());
-						setActive(Math.max(0, at));
-					}
-				}}
+		<PopoverPrimitive.Root
+			placement="bottom-start"
+			gutter={6}
+			open={open()}
+			onOpenChange={(next) => {
+				setOpen(next);
+				if (next) {
+					setQuery("");
+					// Start on the event in view, so Enter keeps it.
+					const at = flat().findIndex((c) => c.id === selectedId());
+					setActive(Math.max(0, at));
+				}
+			}}
+		>
+			<PopoverPrimitive.Trigger
+				class={cn(
+					"flex h-10 min-w-0 max-w-[calc(100vw-8rem)] items-center gap-2 rounded-xl px-2.5 text-sm text-petal-900 outline-none transition-colors hover:bg-petal-100 focus-visible:ring-2 focus-visible:ring-petal-500 data-[expanded]:bg-petal-100 sm:max-w-[20rem]",
+					(props.data.needsChoice || (noEvents() && !shown())) &&
+						"border border-dashed border-petal-300 bg-petal-50",
+					busy() && "opacity-60",
+				)}
+				aria-label={`Event in view: ${label()}${statusWord()}. Change event`}
 			>
-				<PopoverPrimitive.Trigger
-					class={cn(
-						"flex h-10 min-w-0 max-w-[calc(100vw-8rem)] items-center gap-2 rounded-xl px-2.5 text-sm text-petal-900 outline-none transition-colors hover:bg-petal-100 focus-visible:ring-2 focus-visible:ring-petal-500 data-[expanded]:bg-petal-100 sm:max-w-[20rem]",
-						props.data.needsChoice &&
-							"border border-dashed border-petal-300 bg-petal-50",
-						busy() && "opacity-60",
-					)}
-					aria-label={`Event in view: ${label()}${statusWord()}. Change event`}
+				<Show
+					when={shown()}
+					fallback={
+						<AdminIcons.events class="size-4 shrink-0 text-petal-700" />
+					}
 				>
+					<StatusDot status={status()} />
+				</Show>
+				<span class="min-w-0 truncate font-semibold">{label()}</span>
+				<Show when={shown()}>
+					{(event) => (
+						<span class="hidden sm:contents">
+							<StatusTag status={event().status} />
+						</span>
+					)}
+				</Show>
+				<SwitchIcon class="size-4 shrink-0 text-petal-900/50" />
+			</PopoverPrimitive.Trigger>
+			<PopoverPrimitive.Portal>
+				<PopoverPrimitive.Content
+					class="z-50 flex max-h-[min(32rem,calc(100dvh-5rem))] w-[min(22rem,calc(100vw-1.5rem))] origin-[var(--kb-popover-content-transform-origin)] flex-col overflow-hidden rounded-2xl border border-petal-100 bg-white text-petal-900 shadow-[0_16px_40px_-16px_rgb(92_31_49/0.35)] outline-none data-[expanded]:animate-in data-[expanded]:fade-in-0 data-[expanded]:zoom-in-95 data-[closed]:animate-out data-[closed]:fade-out-0 data-[closed]:zoom-out-95"
+					onOpenAutoFocus={(event) => {
+						if (!input) return;
+						event.preventDefault();
+						input.focus();
+					}}
+				>
+					<PopoverPrimitive.Title class="sr-only">
+						Switch event
+					</PopoverPrimitive.Title>
+					<Show when={noneRunning() && !noEvents()}>
+						<p class="flex items-center gap-2 border-b border-petal-100 bg-petal-50/70 px-4 py-2.5 text-xs text-petal-900/75">
+							<PauseIcon class="size-4 shrink-0 text-petal-900/50" />
+							No event is running right now. The shop is view only.
+						</p>
+					</Show>
 					<Show
-						when={shown()}
+						when={!noEvents() || props.data.eventless > 0}
 						fallback={
-							<AdminIcons.events class="size-4 shrink-0 text-petal-700" />
+							<div class="px-6 py-8 text-center">
+								<span class="mx-auto flex size-11 items-center justify-center rounded-full bg-petal-50 text-petal-700">
+									<AdminIcons.events class="size-5" />
+								</span>
+								<p class="mt-3 font-semibold">No events yet</p>
+								<p class="mt-1 text-sm text-petal-900/65">
+									The shop is view only. Add an event and make it current to
+									start taking orders.
+								</p>
+								<Show when={props.canAdd}>
+									<Link
+										to="/admin/events/$eventId"
+										params={{ eventId: "new" }}
+										onClick={() => setOpen(false)}
+										class={cn(adminButton.primary, "mt-4")}
+									>
+										+ Add an event
+									</Link>
+								</Show>
+							</div>
 						}
 					>
-						<StatusDot status={status()} />
-					</Show>
-					<span class="min-w-0 truncate font-semibold">{label()}</span>
-					<Show when={shown()}>
-						{(event) => (
-							<span class="hidden sm:contents">
-								<StatusTag status={event().status} />
-							</span>
-						)}
-					</Show>
-					<SwitchIcon class="size-4 shrink-0 text-petal-900/50" />
-				</PopoverPrimitive.Trigger>
-				<PopoverPrimitive.Portal>
-					<PopoverPrimitive.Content
-						class="z-50 flex max-h-[min(32rem,calc(100dvh-5rem))] w-[min(22rem,calc(100vw-1.5rem))] origin-[var(--kb-popover-content-transform-origin)] flex-col overflow-hidden rounded-2xl border border-petal-100 bg-white text-petal-900 shadow-[0_16px_40px_-16px_rgb(92_31_49/0.35)] outline-none data-[expanded]:animate-in data-[expanded]:fade-in-0 data-[expanded]:zoom-in-95 data-[closed]:animate-out data-[closed]:fade-out-0 data-[closed]:zoom-out-95"
-						onOpenAutoFocus={(event) => {
-							event.preventDefault();
-							input?.focus();
-						}}
-					>
-						<PopoverPrimitive.Title class="sr-only">
-							Switch event
-						</PopoverPrimitive.Title>
 						<div class="flex items-center gap-2.5 border-b border-petal-100 px-4">
 							<SearchIcon class="size-4 shrink-0 text-petal-900/45" />
 							<input
@@ -422,25 +457,120 @@ export function EventPicker(props: {
 								</For>
 							</Show>
 						</div>
-						<div class="flex items-center justify-between gap-3 border-t border-petal-100 px-4 py-2.5 text-xs">
-							<span class="tabular-nums text-petal-900/60">
-								{props.data.events.length}{" "}
-								{props.data.events.length === 1 ? "event" : "events"}
-							</span>
-							<Show when={props.canManage}>
-								<Link
-									to="/admin/events"
-									onClick={() => setOpen(false)}
-									class="inline-flex items-center gap-1 rounded font-medium text-petal-900 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-petal-500"
-								>
-									Go to all events
-									<span aria-hidden="true">→</span>
-								</Link>
-							</Show>
-						</div>
-					</PopoverPrimitive.Content>
-				</PopoverPrimitive.Portal>
-			</PopoverPrimitive.Root>
+					</Show>
+					<div class="flex items-center justify-between gap-3 border-t border-petal-100 px-4 py-2.5 text-xs">
+						<span class="tabular-nums text-petal-900/60">
+							{props.data.events.length}{" "}
+							{props.data.events.length === 1 ? "event" : "events"}
+						</span>
+						<Show when={props.canManage}>
+							<Link
+								to="/admin/events"
+								onClick={() => setOpen(false)}
+								class="inline-flex items-center gap-1 rounded font-medium text-petal-900 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-petal-500"
+							>
+								Go to all events
+								<span aria-hidden="true">→</span>
+							</Link>
+						</Show>
+					</div>
+				</PopoverPrimitive.Content>
+			</PopoverPrimitive.Portal>
+		</PopoverPrimitive.Root>
+	);
+}
+
+/** Two bars: nothing running. */
+function PauseIcon(props: { class?: string }) {
+	return (
+		<svg
+			aria-hidden="true"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="1.8"
+			stroke-linecap="round"
+			class={props.class}
+		>
+			<circle cx="12" cy="12" r="8.5" />
+			<path d="M10 9.5v5M14 9.5v5" />
+		</svg>
+	);
+}
+
+/**
+ * Above every event page while no event is current: there's no event right
+ * now, so the shop is view only, and what these pages show meanwhile. It
+ * stands in for the "event in view" notice, so there's one banner, not two.
+ */
+export function NoEventNotice(props: {
+	data: EventPickerData;
+	canManage: boolean;
+	canAdd: boolean;
+}) {
+	const noEvents = () => props.data.events.length === 0;
+	const meanwhile = () => {
+		const data = props.data;
+		if (data.needsChoice) return "";
+		const event = viewing(data);
+		if (noEvents())
+			return data.eventless
+				? `These are the ${ordersLabel(data.eventless)} placed without an event.`
+				: "Orders, reports and cards show here once it is.";
+		if (!event)
+			return "You’re looking at orders placed while no event was current.";
+		if (event.status === "done")
+			return `You’re looking at ${event.name}, which is done.`;
+		if (event.status === "upcoming")
+			return `${event.name} hasn’t started yet. Its orders show here, numbered from #1, once you make it current.`;
+		return "";
+	};
+
+	return (
+		<Show when={!props.data.currentId}>
+			<section
+				aria-label="No event right now"
+				class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-petal-200 bg-white px-4 py-3.5 text-sm print:hidden"
+			>
+				<span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-petal-50 text-petal-700">
+					<PauseIcon class="size-5" />
+				</span>
+				<div class="min-w-0 flex-1 basis-60">
+					<p class="font-semibold text-petal-900">
+						{noEvents() ? "No event yet" : "No event right now"}
+					</p>
+					<p class="mt-0.5 text-petal-900/70">
+						The shop is view only and isn’t taking orders
+						{noEvents()
+							? ". Add an event and make it current to open it."
+							: " until you make an event current."}{" "}
+						{meanwhile()}
+					</p>
+				</div>
+				<Show
+					when={noEvents()}
+					fallback={
+						<Show when={props.canManage}>
+							<Link
+								to="/admin/events"
+								class={cn(adminButton.secondary, "shrink-0")}
+							>
+								Manage events
+							</Link>
+						</Show>
+					}
+				>
+					<Show when={props.canAdd}>
+						<Link
+							to="/admin/events/$eventId"
+							params={{ eventId: "new" }}
+							class={cn(adminButton.primary, "shrink-0")}
+						>
+							+ Add an event
+						</Link>
+					</Show>
+				</Show>
+			</section>
 		</Show>
 	);
 }
@@ -598,7 +728,7 @@ export function ViewedEventNotice(props: { data: EventPickerData }) {
 	const current = () =>
 		props.data.events.find((event) => event.id === props.data.currentId);
 	const message = () => {
-		if (props.data.needsChoice) return "";
+		if (props.data.needsChoice || !props.data.currentId) return "";
 		const event = shown();
 		if (!event)
 			return props.data.events.length
