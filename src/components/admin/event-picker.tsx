@@ -19,7 +19,11 @@ import {
 import { shortDeliveryDate } from "~/lib/delivery-dates";
 import { EVENT_STATUSES, type EventStatus } from "~/lib/events";
 import { cn } from "~/lib/utils";
-import { type getEventPickerFn, viewEventFn } from "~/server/admin/events";
+import {
+	clearViewedEventFn,
+	type getEventPickerFn,
+	viewEventFn,
+} from "~/server/admin/events";
 
 export type EventPickerData = Awaited<ReturnType<typeof getEventPickerFn>>;
 type PickerEvent = EventPickerData["events"][number];
@@ -54,11 +58,11 @@ export const asksForEvent = (pathname: string) =>
 export function useViewEvent() {
 	const router = useRouter();
 	const [busy, setBusy] = createSignal(false);
-	const view = async (id: string) => {
+	const run = async (change: () => Promise<unknown>) => {
 		if (busy()) return;
 		setBusy(true);
 		try {
-			await viewEventFn({ data: { id } });
+			await change();
 			await router.invalidate();
 		} catch (error) {
 			toastError(error);
@@ -66,7 +70,10 @@ export function useViewEvent() {
 			setBusy(false);
 		}
 	};
-	return { view, busy };
+	const view = (id: string) => run(() => viewEventFn({ data: { id } }));
+	/** Back to no event chosen: event pages show nothing until one is. */
+	const clear = () => run(() => clearViewedEventFn());
+	return { view, clear, busy };
 }
 
 const viewing = (data: EventPickerData) =>
@@ -215,7 +222,7 @@ export function EventPicker(props: {
 	/** May add events: the empty state offers to. */
 	canAdd: boolean;
 }) {
-	const { view, busy } = useViewEvent();
+	const { view, clear, busy } = useViewEvent();
 	const [open, setOpen] = createSignal(false);
 	const [query, setQuery] = createSignal("");
 	const [active, setActive] = createSignal(0);
@@ -463,9 +470,36 @@ export function EventPicker(props: {
 						</div>
 					</Show>
 					<div class="flex items-center justify-between gap-3 border-t border-petal-100 px-4 py-2.5 text-xs">
-						<span class="tabular-nums text-petal-900/60">
-							{props.data.events.length}{" "}
-							{props.data.events.length === 1 ? "event" : "events"}
+						<span class="flex min-w-0 items-center gap-2 tabular-nums text-petal-900/60">
+							<span>
+								{props.data.events.length}{" "}
+								{props.data.events.length === 1 ? "event" : "events"}
+							</span>
+							<Show when={selectedId() !== undefined}>
+								<span aria-hidden="true">·</span>
+								<button
+									type="button"
+									disabled={busy()}
+									onClick={() => {
+										setOpen(false);
+										void clear();
+									}}
+									class="inline-flex items-center gap-1 rounded font-medium text-petal-900/75 outline-none hover:text-petal-900 hover:underline focus-visible:ring-2 focus-visible:ring-petal-500 disabled:opacity-50"
+								>
+									<svg
+										aria-hidden="true"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2"
+										stroke-linecap="round"
+										class="size-3.5"
+									>
+										<path d="M7 7l10 10M17 7 7 17" />
+									</svg>
+									Clear selection
+								</button>
+							</Show>
 						</span>
 						<Show when={props.canManage}>
 							<Link

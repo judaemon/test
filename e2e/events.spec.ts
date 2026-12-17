@@ -217,6 +217,27 @@ test("the switcher searches, and groups events by status", async () => {
 	await expect(picker(admin)).toHaveAccessibleName(/Summer Ball, current/);
 });
 
+test("clearing the selection empties event pages until one is picked", async () => {
+	await go(admin, "/admin/orders");
+	await picker(admin).click();
+	await admin.getByRole("button", { name: "Clear selection" }).click();
+	await expect(
+		admin.getByRole("heading", { name: "Choose an event" }),
+	).toBeVisible();
+	await expect(picker(admin)).toHaveAccessibleName(/Choose an event/);
+	// Nothing chosen: nothing to clear.
+	await picker(admin).click();
+	await expect(
+		admin.getByRole("button", { name: "Clear selection" }),
+	).toHaveCount(0);
+	await admin.keyboard.press("Escape");
+	await admin
+		.getByRole("table")
+		.getByRole("button", { name: "Summer Ball" })
+		.click();
+	await expect(picker(admin)).toHaveAccessibleName(/Summer Ball, current/);
+});
+
 let summerFirst: { number: string; url: string };
 
 test("the new event's first order is #1 again", async () => {

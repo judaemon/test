@@ -238,3 +238,12 @@ export const viewEventFn = createServerFn({ method: "POST" })
 		setViewedEvent(data.id === currentEvent()?.id ? FOLLOW_CURRENT : data.id);
 		return { ok: true as const };
 	});
+
+/** Forgets the event this device looks at: event pages ask again, empty. */
+export const clearViewedEventFn = createServerFn({ method: "POST" }).handler(
+	async () => {
+		await requireStaff();
+		setViewedEvent(null);
+		return { ok: true as const };
+	},
+);
