@@ -15,7 +15,7 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
 	gcash: "GCash",
 	maya: "Maya",
 	bank: "Bank transfer",
-	cash: "Cash - 1st Class RICARDE Foxtrot",
+	cash: "Cash",
 };
 
 export function isPaymentMethod(value: unknown): value is PaymentMethod {
@@ -43,7 +43,7 @@ export function isMethodAllowedFor(method: PaymentMethod, className: string) {
 }
 
 export const CASH_NOTICE =
-	"Hand your payment in cash to 1st Class RICARDE of Foxtrot. We’ll hold your order until the cash is received.";
+	"Pay in cash in person, as instructed for this payment method. We’ll hold your order until the cash is received.";
 
 /**
  * Shown wherever a shopper sends a QR payment. Some forgot their reference

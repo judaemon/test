@@ -775,7 +775,7 @@ function OrderDetail() {
 							</ChangePaymentMethodButton>
 							<p class="mt-3 text-xs text-petal-900/60">
 								{payment().method === "cash"
-									? "Verify once 1st Class RICARDE (Foxtrot) has the cash in hand."
+									? "Verify once the cash has been received in person."
 									: `Check that the amount and reference number match your ${PAYMENT_METHOD_LABELS[payment().method]} history.`}
 							</p>
 							<div class="mt-3 flex gap-2">

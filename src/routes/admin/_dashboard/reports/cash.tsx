@@ -21,7 +21,7 @@ export const Route = createFileRoute("/admin/_dashboard/reports/cash")({
 type CashFilter = "all" | "unpaid" | "paid";
 
 /**
- * Everyone paying in cash to 1st Class RICARDE, and whether staff have marked
+ * Everyone paying in cash, and whether staff have marked
  * their order paid: a checklist for collecting. Cancelled orders are left out.
  */
 function CashPayments() {
@@ -56,7 +56,7 @@ function CashPayments() {
 		<section class={cn(adminCard, "p-5")} aria-labelledby="cash-payments">
 			<div class="mb-1 flex flex-wrap items-baseline justify-between gap-2">
 				<h2 id="cash-payments" class="font-semibold">
-					Cash payments · 1st Class RICARDE (Foxtrot)
+					Cash payments
 				</h2>
 				<p class="text-sm tabular-nums text-petal-900/70">
 					Collected <strong class="font-semibold">{money(collected())}</strong>
