@@ -117,9 +117,11 @@ import {
 	useSessionUser,
 } from "~/lib/use-catalog";
 import { cn } from "~/lib/utils";
+import { normalizeVoucherCode, VOUCHER_CODE_MAX } from "~/lib/voucher";
 import {
 	getCheckoutConfig,
 	getPromoProgress,
+	lookUpVoucher,
 	placeOrder,
 } from "~/server/orders";
 import type { PaymentAccount } from "~/types/payment";
@@ -299,8 +301,63 @@ function CheckoutForm(props: {
 			return 0;
 		return Math.floor(reward.minSpend - onPromo()) + 1;
 	};
-	const orderTotal = () => roundMoney(cart().total - promoDiscount());
-	/** What the order comes to when paid by `method`, sales and promo included. */
+	// A voucher code, checked with the server for this bag and shopper. It's
+	// looked up again as the bag, email or serial number change.
+	const [voucherText, setVoucherText] = createSignal("");
+	/** The code they applied; it stays until they remove it. */
+	const [voucherCode, setVoucherCode] = createSignal("");
+	const [email, setEmail] = createSignal(draft?.email ?? props.email ?? "");
+	const [settledEmail, setSettledEmail] = createSignal(email());
+	createEffect(() => {
+		const typed = email();
+		const timer = setTimeout(() => setSettledEmail(typed), 500);
+		onCleanup(() => clearTimeout(timer));
+	});
+	const [voucherLookup, { refetch: recheckVoucher }] = createResource(
+		() =>
+			voucherCode()
+				? {
+						code: voucherCode(),
+						lines: JSON.parse(JSON.stringify(bagLines())),
+						email: settledEmail(),
+						className: className(),
+						serialNumber: settledSerial(),
+					}
+				: false,
+		(input) => lookUpVoucher({ data: input }),
+	);
+	/** The voucher's answer for the code applied now, once it's back. */
+	const voucher = () =>
+		voucherCode() &&
+		(voucherLookup.state === "ready" || voucherLookup.state === "refreshing")
+			? voucherLookup.latest
+			: undefined;
+	/** Pesos off from the voucher when paid by `method`; 0 if it doesn't apply. */
+	const voucherFor = (method: PaymentMethod | null) => {
+		const found = voucher();
+		const quote = found?.ok ? found.quotes[method ?? "none"] : undefined;
+		return quote?.ok ? quote.amount : 0;
+	};
+	const voucherName = () => `Voucher ${voucherCode()}`;
+	/**
+	 * One discount per order: the voucher only when it takes off more than
+	 * the promo. The server picks the same way.
+	 */
+	const discount = () => {
+		const promo = promoDiscount();
+		const fromVoucher = voucherFor(paymentMethod());
+		if (fromVoucher > promo)
+			return { name: voucherName(), amount: fromVoucher, voucher: true };
+		if (promo > 0)
+			return {
+				name: promoProgress()?.reward?.name ?? "Promo",
+				amount: promo,
+				voucher: false,
+			};
+		return undefined;
+	};
+	const orderTotal = () => roundMoney(cart().total - (discount()?.amount ?? 0));
+	/** What the order comes to when paid by `method`, sales and discount included. */
 	const pricedFor = (method: PaymentMethod) => {
 		const reward = promoProgress()?.reward;
 		const priced = priceCart(bagLines(), catalog(), custom(), sales(), method);
@@ -309,15 +366,21 @@ function CheckoutForm(props: {
 			reward && allowsMethod(reward, method) && onPromoThere > reward.minSpend
 				? Math.min(reward.amount, onPromoThere)
 				: 0;
+		const voucherThere = voucherFor(method);
+		const off = Math.max(promoThere, voucherThere);
 		return {
-			total: roundMoney(priced.total - promoThere),
-			/** The sales and promo it gets, by name. */
+			total: roundMoney(priced.total - off),
+			/** The sales and discount it gets, by name. */
 			deals: [
 				...new Set([
 					...priced.lines.flatMap((line) =>
 						line.sale ? [line.sale.name] : [],
 					),
-					...(promoThere > 0 && reward ? [reward.name] : []),
+					...(off > 0 && voucherThere > promoThere
+						? [voucherName()]
+						: off > 0 && reward
+							? [reward.name]
+							: []),
 				]),
 			],
 		};
@@ -630,6 +693,9 @@ function CheckoutForm(props: {
 			payload.set("lines", JSON.stringify(cartStore.state.lines));
 			payload.set("messages", JSON.stringify(messagesPayload()));
 			payload.set("noCancellationAccepted", String(noCancelAccepted()));
+			// Only a voucher that's taking money off; one that doesn't apply
+			// to this order is left out rather than stopping it.
+			if (discount()?.voucher) payload.set("voucherCode", voucherCode());
 			const method = paymentMethod() as PaymentMethod;
 			payload.set("paymentMethod", method);
 			if (isQrPayment(method)) {
@@ -647,6 +713,12 @@ function CheckoutForm(props: {
 			const result = await placeOrder({ data: payload });
 			if (!result.ok) {
 				setFormError(result.message);
+				// Its last use went, say: show why next to the code.
+				if (result.fieldErrors?.voucherCode) {
+					recheckVoucher();
+					setReviewing(false);
+					return;
+				}
 				if (result.fieldErrors || result.bouquetErrors) {
 					setErrors(result.fieldErrors ?? {});
 					setBouquetErrors(result.bouquetErrors ?? {});
@@ -829,7 +901,11 @@ function CheckoutForm(props: {
 							maxLength={EMAIL_MAX}
 							defaultValue={draft?.email ?? props.email}
 							error={errors().email}
-							onInput={() => clearError("email")}
+							onInput={() => {
+								clearError("email");
+								const typed = new FormData(formRef).get("email");
+								setEmail(typeof typed === "string" ? typed : "");
+							}}
 						/>
 						<Show
 							when={props.deliveryDates.length}
@@ -1002,17 +1078,54 @@ function CheckoutForm(props: {
 					)}
 				</Show>
 
+				<VoucherBox
+					text={voucherText()}
+					onText={(text) => {
+						setVoucherText(text);
+						clearError("voucherCode");
+						// Typing again: the old code's message no longer applies.
+						if (voucher() && !voucher()?.ok) setVoucherCode("");
+					}}
+					code={voucherCode()}
+					onApply={() => {
+						const code = normalizeVoucherCode(voucherText());
+						if (!code) return;
+						setVoucherCode(code);
+						if (code === voucherCode()) recheckVoucher();
+					}}
+					onRemove={() => {
+						setVoucherCode("");
+						setVoucherText("");
+						clearError("voucherCode");
+					}}
+					checking={voucherLookup.loading}
+					lookup={voucher()}
+					method={paymentMethod()}
+					applied={discount()?.voucher ? discount()?.amount : undefined}
+					promo={
+						voucherFor(paymentMethod()) > 0 && !discount()?.voucher
+							? discount()
+							: undefined
+					}
+					error={errors().voucherCode}
+					currency={cart().currency}
+				/>
+
 				<dl class="grid grid-cols-[1fr_auto] gap-y-1.5 border-t border-petal-100 pt-4 text-sm">
 					<dt class="text-petal-900/70">Subtotal</dt>
 					<dd class="text-right tabular-nums">
 						{formatPrice(subtotalBeforeSale(cart()), cart().currency)}
 					</dd>
 					<SaleRows lines={cart().lines} currency={cart().currency} />
-					<Show when={promoDiscount() > 0}>
-						<dt class="text-sale">{promoProgress()?.reward?.name}</dt>
-						<dd class="text-right font-medium tabular-nums text-sale">
-							−{formatPrice(promoDiscount(), cart().currency)}
-						</dd>
+					<Show when={discount()}>
+						{(off) => (
+							<>
+								<dt class="text-sale">{off().name}</dt>
+								<dd class="text-right font-medium tabular-nums text-sale">
+									−{formatPrice(off().amount, cart().currency)}
+								</dd>
+							</>
+						)}
 					</Show>
 					<Show when={cardCount() > 0}>
 						<dt class="text-petal-900/70">
@@ -1584,6 +1697,151 @@ function DeliveryDateChoice(props: {
 				</p>
 			</Show>
 		</fieldset>
+	);
+}
+
+/**
+ * "Have a voucher?": a code box, then what the code does for this order:
+ * money off, why not, or that an order promo takes off more.
+ */
+function VoucherBox(props: {
+	text: string;
+	onText: (text: string) => void;
+	/** The code applied, or empty. */
+	code: string;
+	onApply: () => void;
+	onRemove: () => void;
+	checking: boolean;
+	lookup: Awaited<ReturnType<typeof lookUpVoucher>> | undefined;
+	method: PaymentMethod | null;
+	/** Pesos off when the voucher is what this order gets. */
+	applied: number | undefined;
+	/** The promo this order gets instead, when it takes off more. */
+	promo: { name: string; amount: number } | undefined;
+	/** From placing the order: it couldn't be used after all. */
+	error?: string;
+	currency: string;
+}) {
+	const inputId = createUniqueId();
+	const messageId = createUniqueId();
+	const found = () => (props.lookup?.ok ? props.lookup : undefined);
+	/** Why the code can't be used: unknown, expired, used up… */
+	const problem = () =>
+		props.error ??
+		(props.lookup && !props.lookup.ok ? props.lookup.message : undefined);
+	/** Why it doesn't apply paid this way, when it works some other way. */
+	const notThisWay = () => {
+		const quote = found()?.quotes[props.method ?? "none"];
+		return quote && !quote.ok ? quote.message : undefined;
+	};
+	const money = (amount: number) => formatPrice(amount, props.currency);
+	return (
+		<div class="border-t border-petal-100 pt-4">
+			<Show
+				when={props.code && !problem() && (found() || props.checking)}
+				fallback={
+					<div class="flex flex-col gap-1.5">
+						<label for={inputId} class="text-sm font-medium text-petal-900">
+							Voucher code
+						</label>
+						<div class="flex gap-2">
+							<input
+								id={inputId}
+								value={props.text}
+								onInput={(e) => props.onText(e.currentTarget.value)}
+								onKeyDown={(e) => {
+									// Enter applies the code; it mustn't place the order.
+									if (e.key !== "Enter") return;
+									e.preventDefault();
+									props.onApply();
+								}}
+								maxLength={VOUCHER_CODE_MAX + 10}
+								autocomplete="off"
+								autocapitalize="characters"
+								spellcheck={false}
+								aria-invalid={problem() ? "true" : undefined}
+								aria-describedby={problem() ? messageId : undefined}
+								class={cn(
+									"h-11 min-w-0 flex-1 rounded-xl border border-petal-200 bg-white px-3 font-mono text-base uppercase tracking-wide placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-petal-900/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-petal-500 sm:text-sm",
+									problem() && "border-error-foreground/60",
+								)}
+								placeholder="Enter code"
+							/>
+							<button
+								type="button"
+								onClick={() => props.onApply()}
+								disabled={!props.text.trim() || props.checking}
+								class="h-11 shrink-0 rounded-xl border border-petal-700 px-4 text-sm font-medium text-petal-700 hover:bg-petal-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-petal-500 disabled:opacity-50"
+							>
+								{props.checking ? "Checking…" : "Apply"}
+							</button>
+						</div>
+						<Show when={problem()}>
+							<p
+								id={messageId}
+								role="alert"
+								class="text-xs font-medium text-error-foreground"
+							>
+								{problem()}
+							</p>
+						</Show>
+					</div>
+				}
+			>
+				<div
+					class={cn(
+						"flex items-start gap-3 rounded-2xl px-4 py-3 text-sm",
+						props.applied
+							? "bg-success text-success-foreground"
+							: "bg-petal-50 text-petal-900",
+					)}
+					aria-live="polite"
+				>
+					<div class="min-w-0 flex-1">
+						<p class="font-semibold">
+							<span class="font-mono tracking-wide">{props.code}</span>
+							<Show when={found()}>
+								{(voucher) => (
+									<span class="font-normal"> · {voucher().label}</span>
+								)}
+							</Show>
+						</p>
+						<Switch>
+							<Match when={!found()}>
+								<p class="text-xs">Checking the code…</p>
+							</Match>
+							<Match when={props.applied}>
+								{(amount) => (
+									<p class="text-xs">Applied: {money(amount())} off.</p>
+								)}
+							</Match>
+							<Match when={props.promo}>
+								{(promo) => (
+									<p class="text-xs">
+										Your {promo().name} takes off more ({money(promo().amount)}
+										), so this order gets that instead. One discount per order.
+									</p>
+								)}
+							</Match>
+							<Match when={notThisWay()}>
+								{(message) => (
+									<p class="text-xs font-medium text-warning-foreground">
+										Not applied: {message()}
+									</p>
+								)}
+							</Match>
+						</Switch>
+					</div>
+					<button
+						type="button"
+						onClick={() => props.onRemove()}
+						class="shrink-0 rounded-full px-1 py-0.5 text-xs font-medium underline underline-offset-2 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-petal-500"
+					>
+						Remove
+					</button>
+				</div>
+			</Show>
+		</div>
 	);
 }
 

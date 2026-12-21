@@ -45,6 +45,7 @@ import { floristNames } from "./florists-repo";
 import { adjustFlowerStock } from "./flowers-repo";
 import { writeOrderLog } from "./order-log-repo";
 import { getPaymentAccount } from "./payments-repo";
+import { voucherStillAvailable } from "./vouchers-repo";
 import { adjustWrapperStock } from "./wrappers-repo";
 
 interface OrderRow {
@@ -226,6 +227,9 @@ function addEvent(id: string, stage: OrderStage, at = nowIso()) {
 /** A clear, user-facing reason an order action can't happen. */
 export class OrderRuleError extends Error {}
 
+/** The order's voucher can't be used after all, e.g. its last use just went. */
+export class VoucherRuleError extends OrderRuleError {}
+
 export interface NewOrder {
 	id: string;
 	details: CheckoutDetails;
@@ -261,6 +265,17 @@ export function createOrder(
 					`${lineName(line)} isn’t available right now. Remove it from your bag to continue.`,
 				);
 			}
+		}
+		// A voucher's limits, checked where no other checkout can slip in
+		// between: the 50th use goes to one order only.
+		const voucher = order.cart.promo?.code ? order.cart.promo : undefined;
+		if (voucher) {
+			const problem = voucherStillAvailable(db, voucher.id, {
+				email: order.details.email,
+				serialNumber: order.details.serialNumber,
+				customerId: order.customerId,
+			});
+			if (problem) throw new VoucherRuleError(problem);
 		}
 		const outOfStyle = adjustStyleStock(order.cart.lines, -1);
 		if (outOfStyle)
@@ -303,12 +318,12 @@ export function createOrder(
 			   address, city, postal_code, delivery_date, delivery_slot, first_name, last_name, full_name, company, serial_number, class_name, notes,
 			   dedication_for, gift_message, lines, subtotal_cents, delivery_fee_cents, total_cents, currency,
 			   payment_method, payment_status, reference_number, proof_file, card_brand, card_last4, customer_id,
-			   amount_paid_cents, payment_notice, promo, promo_discount_cents, event_id, event_number)
+			   amount_paid_cents, payment_notice, promo, promo_discount_cents, voucher_id, event_id, event_number)
 			 VALUES ($id, $number, $now, 'new', $now, $email, '', $fullName, '', '', '', $deliveryDate, '', $firstName, $lastName, $fullName,
 			   $company, $serialNumber, $className, $notes, $dedicationFor, $dedicationMessage, $lines, $subtotal,
 			   $deliveryFee, $total, $currency, $method, $status, $reference, $proof, $cardBrand, $cardLast4,
 			   $customerId, $amountPaid, $paymentNotice, $promo, $promoDiscount,
-			   $eventId, $eventNumber)`,
+			   $voucherId, $eventId, $eventNumber)`,
 		).run({
 			id: order.id,
 			number: String(nextNumber),
@@ -347,9 +362,11 @@ export function createOrder(
 				? JSON.stringify({
 						id: order.cart.promo.id,
 						name: order.cart.promo.name,
+						...(order.cart.promo.code ? { code: order.cart.promo.code } : {}),
 					})
 				: null,
 			promoDiscount: order.cart.promo ? toCents(order.cart.promo.amount) : 0,
+			voucherId: voucher?.id ?? null,
 		});
 		addEvent(order.id, "new", now);
 		writeOrderLog(order.id, actor, "placed", [

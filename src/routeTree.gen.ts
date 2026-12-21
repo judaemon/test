@@ -92,6 +92,8 @@ import { Route as AdminDashboardStaffIndexRouteImport } from './routes/admin/_da
 import { Route as AdminDashboardStaffUserIdRouteImport } from './routes/admin/_dashboard/staff/$userId'
 import { Route as AdminDashboardSuppliersIndexRouteImport } from './routes/admin/_dashboard/suppliers/index'
 import { Route as AdminDashboardSuppliersSupplierIdRouteImport } from './routes/admin/_dashboard/suppliers/$supplierId'
+import { Route as AdminDashboardVouchersIndexRouteImport } from './routes/admin/_dashboard/vouchers/index'
+import { Route as AdminDashboardVouchersVoucherIdRouteImport } from './routes/admin/_dashboard/vouchers/$voucherId'
 import { Route as AdminDashboardWrappersIndexRouteImport } from './routes/admin/_dashboard/wrappers/index'
 import { Route as AdminDashboardWrappersWrapperIdRouteImport } from './routes/admin/_dashboard/wrappers/$wrapperId'
 import { Route as ApiAdminCancelProofsSplatRouteImport } from './routes/api/admin/cancel-proofs/$'
@@ -555,6 +557,18 @@ const AdminDashboardSuppliersSupplierIdRoute =
     path: '/suppliers/$supplierId',
     getParentRoute: () => AdminDashboardRoute,
   } as any)
+const AdminDashboardVouchersIndexRoute =
+  AdminDashboardVouchersIndexRouteImport.update({
+    id: '/vouchers/',
+    path: '/vouchers/',
+    getParentRoute: () => AdminDashboardRoute,
+  } as any)
+const AdminDashboardVouchersVoucherIdRoute =
+  AdminDashboardVouchersVoucherIdRouteImport.update({
+    id: '/vouchers/$voucherId',
+    path: '/vouchers/$voucherId',
+    getParentRoute: () => AdminDashboardRoute,
+  } as any)
 const AdminDashboardWrappersIndexRoute =
   AdminDashboardWrappersIndexRouteImport.update({
     id: '/wrappers/',
@@ -674,6 +688,7 @@ export interface FileRoutesByFullPath {
   '/admin/sizes/$sizeId': typeof AdminDashboardSizesSizeIdRoute
   '/admin/staff/$userId': typeof AdminDashboardStaffUserIdRoute
   '/admin/suppliers/$supplierId': typeof AdminDashboardSuppliersSupplierIdRoute
+  '/admin/vouchers/$voucherId': typeof AdminDashboardVouchersVoucherIdRoute
   '/admin/wrappers/$wrapperId': typeof AdminDashboardWrappersWrapperIdRoute
   '/api/admin/cancel-proofs/$': typeof ApiAdminCancelProofsSplatRoute
   '/api/admin/photo-originals/$': typeof ApiAdminPhotoOriginalsSplatRoute
@@ -692,6 +707,7 @@ export interface FileRoutesByFullPath {
   '/admin/sizes/': typeof AdminDashboardSizesIndexRoute
   '/admin/staff/': typeof AdminDashboardStaffIndexRoute
   '/admin/suppliers/': typeof AdminDashboardSuppliersIndexRoute
+  '/admin/vouchers/': typeof AdminDashboardVouchersIndexRoute
   '/admin/wrappers/': typeof AdminDashboardWrappersIndexRoute
   '/admin/florists/$floristId/bouquets': typeof AdminDashboardFloristsFloristIdBouquetsRoute
   '/admin/orders/$orderId/edit': typeof AdminDashboardOrdersOrderIdEditRoute
@@ -764,6 +780,7 @@ export interface FileRoutesByTo {
   '/admin/sizes/$sizeId': typeof AdminDashboardSizesSizeIdRoute
   '/admin/staff/$userId': typeof AdminDashboardStaffUserIdRoute
   '/admin/suppliers/$supplierId': typeof AdminDashboardSuppliersSupplierIdRoute
+  '/admin/vouchers/$voucherId': typeof AdminDashboardVouchersVoucherIdRoute
   '/admin/wrappers/$wrapperId': typeof AdminDashboardWrappersWrapperIdRoute
   '/api/admin/cancel-proofs/$': typeof ApiAdminCancelProofsSplatRoute
   '/api/admin/photo-originals/$': typeof ApiAdminPhotoOriginalsSplatRoute
@@ -782,6 +799,7 @@ export interface FileRoutesByTo {
   '/admin/sizes': typeof AdminDashboardSizesIndexRoute
   '/admin/staff': typeof AdminDashboardStaffIndexRoute
   '/admin/suppliers': typeof AdminDashboardSuppliersIndexRoute
+  '/admin/vouchers': typeof AdminDashboardVouchersIndexRoute
   '/admin/wrappers': typeof AdminDashboardWrappersIndexRoute
   '/admin/florists/$floristId/bouquets': typeof AdminDashboardFloristsFloristIdBouquetsRoute
   '/admin/orders/$orderId/edit': typeof AdminDashboardOrdersOrderIdEditRoute
@@ -858,6 +876,7 @@ export interface FileRoutesById {
   '/admin/_dashboard/sizes/$sizeId': typeof AdminDashboardSizesSizeIdRoute
   '/admin/_dashboard/staff/$userId': typeof AdminDashboardStaffUserIdRoute
   '/admin/_dashboard/suppliers/$supplierId': typeof AdminDashboardSuppliersSupplierIdRoute
+  '/admin/_dashboard/vouchers/$voucherId': typeof AdminDashboardVouchersVoucherIdRoute
   '/admin/_dashboard/wrappers/$wrapperId': typeof AdminDashboardWrappersWrapperIdRoute
   '/api/admin/cancel-proofs/$': typeof ApiAdminCancelProofsSplatRoute
   '/api/admin/photo-originals/$': typeof ApiAdminPhotoOriginalsSplatRoute
@@ -876,6 +895,7 @@ export interface FileRoutesById {
   '/admin/_dashboard/sizes/': typeof AdminDashboardSizesIndexRoute
   '/admin/_dashboard/staff/': typeof AdminDashboardStaffIndexRoute
   '/admin/_dashboard/suppliers/': typeof AdminDashboardSuppliersIndexRoute
+  '/admin/_dashboard/vouchers/': typeof AdminDashboardVouchersIndexRoute
   '/admin/_dashboard/wrappers/': typeof AdminDashboardWrappersIndexRoute
   '/admin/_dashboard/florists/$floristId_/bouquets': typeof AdminDashboardFloristsFloristIdBouquetsRoute
   '/admin/_dashboard/orders/$orderId_/edit': typeof AdminDashboardOrdersOrderIdEditRoute
@@ -953,6 +973,7 @@ export interface FileRouteTypes {
     | '/admin/sizes/$sizeId'
     | '/admin/staff/$userId'
     | '/admin/suppliers/$supplierId'
+    | '/admin/vouchers/$voucherId'
     | '/admin/wrappers/$wrapperId'
     | '/api/admin/cancel-proofs/$'
     | '/api/admin/photo-originals/$'
@@ -971,6 +992,7 @@ export interface FileRouteTypes {
     | '/admin/sizes/'
     | '/admin/staff/'
     | '/admin/suppliers/'
+    | '/admin/vouchers/'
     | '/admin/wrappers/'
     | '/admin/florists/$floristId/bouquets'
     | '/admin/orders/$orderId/edit'
@@ -1043,6 +1065,7 @@ export interface FileRouteTypes {
     | '/admin/sizes/$sizeId'
     | '/admin/staff/$userId'
     | '/admin/suppliers/$supplierId'
+    | '/admin/vouchers/$voucherId'
     | '/admin/wrappers/$wrapperId'
     | '/api/admin/cancel-proofs/$'
     | '/api/admin/photo-originals/$'
@@ -1061,6 +1084,7 @@ export interface FileRouteTypes {
     | '/admin/sizes'
     | '/admin/staff'
     | '/admin/suppliers'
+    | '/admin/vouchers'
     | '/admin/wrappers'
     | '/admin/florists/$floristId/bouquets'
     | '/admin/orders/$orderId/edit'
@@ -1136,6 +1160,7 @@ export interface FileRouteTypes {
     | '/admin/_dashboard/sizes/$sizeId'
     | '/admin/_dashboard/staff/$userId'
     | '/admin/_dashboard/suppliers/$supplierId'
+    | '/admin/_dashboard/vouchers/$voucherId'
     | '/admin/_dashboard/wrappers/$wrapperId'
     | '/api/admin/cancel-proofs/$'
     | '/api/admin/photo-originals/$'
@@ -1154,6 +1179,7 @@ export interface FileRouteTypes {
     | '/admin/_dashboard/sizes/'
     | '/admin/_dashboard/staff/'
     | '/admin/_dashboard/suppliers/'
+    | '/admin/_dashboard/vouchers/'
     | '/admin/_dashboard/wrappers/'
     | '/admin/_dashboard/florists/$floristId_/bouquets'
     | '/admin/_dashboard/orders/$orderId_/edit'
@@ -1776,6 +1802,20 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof AdminDashboardSuppliersSupplierIdRouteImport
       parentRoute: typeof AdminDashboardRoute
     }
+    '/admin/_dashboard/vouchers/': {
+      id: '/admin/_dashboard/vouchers/'
+      path: '/vouchers'
+      fullPath: '/admin/vouchers/'
+      preLoaderRoute: typeof AdminDashboardVouchersIndexRouteImport
+      parentRoute: typeof AdminDashboardRoute
+    }
+    '/admin/_dashboard/vouchers/$voucherId': {
+      id: '/admin/_dashboard/vouchers/$voucherId'
+      path: '/vouchers/$voucherId'
+      fullPath: '/admin/vouchers/$voucherId'
+      preLoaderRoute: typeof AdminDashboardVouchersVoucherIdRouteImport
+      parentRoute: typeof AdminDashboardRoute
+    }
     '/admin/_dashboard/wrappers/': {
       id: '/admin/_dashboard/wrappers/'
       path: '/wrappers'
@@ -1913,6 +1953,7 @@ interface AdminDashboardRouteChildren {
   AdminDashboardSizesSizeIdRoute: typeof AdminDashboardSizesSizeIdRoute
   AdminDashboardStaffUserIdRoute: typeof AdminDashboardStaffUserIdRoute
   AdminDashboardSuppliersSupplierIdRoute: typeof AdminDashboardSuppliersSupplierIdRoute
+  AdminDashboardVouchersVoucherIdRoute: typeof AdminDashboardVouchersVoucherIdRoute
   AdminDashboardWrappersWrapperIdRoute: typeof AdminDashboardWrappersWrapperIdRoute
   AdminDashboardAccountIndexRoute: typeof AdminDashboardAccountIndexRoute
   AdminDashboardArrangementTypesIndexRoute: typeof AdminDashboardArrangementTypesIndexRoute
@@ -1926,6 +1967,7 @@ interface AdminDashboardRouteChildren {
   AdminDashboardSizesIndexRoute: typeof AdminDashboardSizesIndexRoute
   AdminDashboardStaffIndexRoute: typeof AdminDashboardStaffIndexRoute
   AdminDashboardSuppliersIndexRoute: typeof AdminDashboardSuppliersIndexRoute
+  AdminDashboardVouchersIndexRoute: typeof AdminDashboardVouchersIndexRoute
   AdminDashboardWrappersIndexRoute: typeof AdminDashboardWrappersIndexRoute
   AdminDashboardFloristsFloristIdBouquetsRoute: typeof AdminDashboardFloristsFloristIdBouquetsRoute
   AdminDashboardOrdersOrderIdEditRoute: typeof AdminDashboardOrdersOrderIdEditRoute
@@ -1968,6 +2010,7 @@ const AdminDashboardRouteChildren: AdminDashboardRouteChildren = {
   AdminDashboardStaffUserIdRoute: AdminDashboardStaffUserIdRoute,
   AdminDashboardSuppliersSupplierIdRoute:
     AdminDashboardSuppliersSupplierIdRoute,
+  AdminDashboardVouchersVoucherIdRoute: AdminDashboardVouchersVoucherIdRoute,
   AdminDashboardWrappersWrapperIdRoute: AdminDashboardWrappersWrapperIdRoute,
   AdminDashboardAccountIndexRoute: AdminDashboardAccountIndexRoute,
   AdminDashboardArrangementTypesIndexRoute:
@@ -1983,6 +2026,7 @@ const AdminDashboardRouteChildren: AdminDashboardRouteChildren = {
   AdminDashboardSizesIndexRoute: AdminDashboardSizesIndexRoute,
   AdminDashboardStaffIndexRoute: AdminDashboardStaffIndexRoute,
   AdminDashboardSuppliersIndexRoute: AdminDashboardSuppliersIndexRoute,
+  AdminDashboardVouchersIndexRoute: AdminDashboardVouchersIndexRoute,
   AdminDashboardWrappersIndexRoute: AdminDashboardWrappersIndexRoute,
   AdminDashboardFloristsFloristIdBouquetsRoute:
     AdminDashboardFloristsFloristIdBouquetsRoute,

@@ -59,7 +59,8 @@ export type PaymentField =
 	| "cardNumber"
 	| "cardName"
 	| "cardExpiry"
-	| "cardCvc";
+	| "cardCvc"
+	| "voucherCode";
 export type FieldErrors = Partial<Record<CheckoutField | PaymentField, string>>;
 
 export const NAME_MAX = 80;

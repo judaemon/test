@@ -50,6 +50,8 @@ export interface AppliedPromo {
 	amount: number;
 	/** The payment methods it was for, when it needed some. */
 	paymentMethods?: PaymentMethod[];
+	/** Set when it was a voucher the shopper typed (`id` is then the voucher's). */
+	code?: string;
 }
 
 export type OrderPromoStatus = "off" | "scheduled" | "live" | "ended";

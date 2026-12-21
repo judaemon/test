@@ -497,6 +497,12 @@ export const AdminIcons = {
 			<path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3" />
 		</svg>
 	),
+	voucher: (p: { class?: string }) => (
+		<svg aria-hidden="true" {...icon} class={p.class}>
+			<path d="M4 6h16a1 1 0 0 1 1 1v3a2 2 0 0 0 0 4v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a2 2 0 0 0 0-4V7a1 1 0 0 1 1-1Z" />
+			<path d="M15 6v2M15 11v2M15 16v2" />
+		</svg>
+	),
 	sale: (p: { class?: string }) => (
 		<svg aria-hidden="true" {...icon} class={p.class}>
 			<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9Z" />

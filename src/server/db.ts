@@ -918,6 +918,45 @@ const MIGRATIONS: (string | ((db: Database) => void))[] = [
 	rolesTables,
 	// v68: each event numbers its orders from #1.
 	eventOrderNumbers,
+	// v69: vouchers (Admin → Vouchers): codes shoppers type at checkout for
+	// money off, with limits. An order keeps the voucher in `promo` (with its
+	// code) and its id in `voucher_id`, which is what usage is counted by:
+	// cancelled orders don't count, so cancelling gives the use back.
+	`
+	CREATE TABLE vouchers (
+		id TEXT PRIMARY KEY,
+		-- What shoppers type: capitals and digits, unique.
+		code TEXT NOT NULL,
+		-- Staff's own label.
+		name TEXT NOT NULL DEFAULT '',
+		kind TEXT NOT NULL CHECK (kind IN ('percent', 'amount')),
+		-- Percent off (1-90), or whole pesos off the order.
+		value INTEGER NOT NULL CHECK (value > 0),
+		-- Whole pesos; 0 means none.
+		max_discount INTEGER NOT NULL DEFAULT 0 CHECK (max_discount >= 0),
+		min_spend INTEGER NOT NULL DEFAULT 0 CHECK (min_spend >= 0),
+		min_item_price INTEGER NOT NULL DEFAULT 0 CHECK (min_item_price >= 0),
+		scope TEXT NOT NULL DEFAULT 'all' CHECK (scope IN ('all', 'selected')),
+		arrangement_types TEXT NOT NULL DEFAULT '[]',
+		products TEXT NOT NULL DEFAULT '[]',
+		include_custom INTEGER NOT NULL DEFAULT 0,
+		payment_methods TEXT NOT NULL DEFAULT '[]',
+		first_order_only INTEGER NOT NULL DEFAULT 0,
+		-- Orders in all / per customer; 0 means no limit.
+		usage_limit INTEGER NOT NULL DEFAULT 0 CHECK (usage_limit >= 0),
+		per_customer_limit INTEGER NOT NULL DEFAULT 1 CHECK (per_customer_limit >= 0),
+		-- Manila days, YYYY-MM-DD; an empty end means it doesn't end.
+		starts_on TEXT NOT NULL,
+		ends_on TEXT NOT NULL DEFAULT '',
+		enabled INTEGER NOT NULL DEFAULT 1,
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	);
+	CREATE UNIQUE INDEX vouchers_by_code ON vouchers (code);
+	ALTER TABLE orders ADD COLUMN voucher_id TEXT;
+	CREATE INDEX orders_by_voucher ON orders (voucher_id);
+	CREATE INDEX orders_by_email ON orders (lower(email));
+	`,
 ];
 
 declare global {

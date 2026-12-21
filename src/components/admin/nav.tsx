@@ -81,6 +81,12 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
 				icon: AdminIcons.sale,
 				permission: "sales.view",
 			},
+			{
+				to: "/admin/vouchers",
+				label: "Vouchers",
+				icon: AdminIcons.voucher,
+				permission: "sales.view",
+			},
 		],
 	},
 	{

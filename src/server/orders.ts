@@ -36,6 +36,13 @@ import {
 import { lineName, MAX_PER_ORDER } from "~/lib/product";
 import { orderPaymentMethods } from "~/lib/sale";
 import {
+	appliedVoucher,
+	betterDiscount,
+	normalizeVoucherCode,
+	VOUCHER_CODE_MAX,
+	voucherLabel,
+} from "~/lib/voucher";
+import {
 	type ActiveOrder,
 	type CustomerOrder,
 	isPaymentDue,
@@ -62,11 +69,13 @@ import {
 	submitPayment,
 	toCustomerOrder,
 	updateCustomerOrder,
+	VoucherRuleError,
 } from "./orders-repo";
 import { getPaymentAccount, listPaymentAccounts } from "./payments-repo";
 import { listLiveSales } from "./sales-repo";
 import { getShopStatus } from "./shop-status-repo";
 import { deleteUpload, saveImage, UploadError } from "./uploads";
+import { checkVoucherCode } from "./vouchers-repo";
 
 export type PlaceOrderResult =
 	| { ok: true; orderId: string; number: string }
@@ -90,6 +99,8 @@ interface PlaceOrderInput {
 	cardBrand: string;
 	cardLast4: string;
 	noCancellationAccepted: boolean;
+	/** A voucher code the shopper applied, as typed; empty for none. */
+	voucherCode: string;
 }
 
 /** Payment methods the shop currently accepts, with their QR details. */
@@ -117,6 +128,92 @@ export const getPromoProgress = createServerFn({ method: "GET" })
 		);
 	})
 	.handler(async ({ data }) => promoProgress(data));
+
+/** What a voucher does for the bag, paid one way: pesos off, or why not. */
+export type VoucherQuote =
+	| { ok: true; amount: number }
+	| { ok: false; message: string };
+
+export type VoucherLookup =
+	| { ok: false; message: string }
+	| {
+			ok: true;
+			code: string;
+			/** "5% off, up to ₱100". */
+			label: string;
+			/** For each way to pay, and `none` before one is chosen. */
+			quotes: Partial<Record<PaymentMethod | "none", VoucherQuote>>;
+	  };
+
+/**
+ * Checkout's Apply button: whether the code works for this bag and shopper,
+ * and how much it takes off for each way to pay (a voucher can be for
+ * chosen methods, and sales change the bag's prices). Placing the order
+ * checks it all again.
+ */
+export const lookUpVoucher = createServerFn({ method: "POST" })
+	.validator((input: unknown) => {
+		const source =
+			typeof input === "object" && input !== null
+				? (input as Record<string, unknown>)
+				: {};
+		const str = (value: unknown, max: number) =>
+			typeof value === "string" ? value.slice(0, max) : "";
+		const details = parseCheckoutDetails({
+			className: str(source.className, 20),
+			serialNumber: str(source.serialNumber, 40),
+			email: str(source.email, 254),
+		});
+		return {
+			code: normalizeVoucherCode(str(source.code, 60)),
+			lines: sanitizeCartLines(source.lines),
+			email: details.email,
+			serialNumber: details.serialNumber.slice(0, SERIAL_NUMBER_MAX),
+		};
+	})
+	.handler(async ({ data }): Promise<VoucherLookup> => {
+		if (!data.code) return { ok: false, message: "Enter a voucher code." };
+		const customer = await getSessionUser();
+		const who = {
+			email: data.email,
+			serialNumber: data.serialNumber,
+			customerId: customer && !customer.isStaff ? customer.id : undefined,
+		};
+		const catalog = listPublicProducts();
+		const custom = getCustomSettings();
+		const sales = listLiveSales();
+		const methods: (PaymentMethod | null)[] = [
+			null,
+			...listPaymentAccounts()
+				.filter((account) => account.enabled)
+				.map((account) => account.method),
+		];
+		const quotes: Partial<Record<PaymentMethod | "none", VoucherQuote>> = {};
+		let label = "";
+		for (const method of methods) {
+			const priced = priceCart(data.lines, catalog, custom, sales, method);
+			const { voucher, check } = checkVoucherCode(data.code, {
+				who,
+				lines: priced.lines,
+				method,
+			});
+			if (!voucher)
+				return { ok: false, message: check.ok ? "" : check.message };
+			label = voucherLabel(voucher);
+			quotes[method ?? "none"] = check;
+		}
+		// Problems that don't depend on how they pay are said straight away.
+		const none = quotes.none;
+		if (
+			none &&
+			!none.ok &&
+			Object.values(quotes).every(
+				(quote) => !quote.ok && quote.message === none.message,
+			)
+		)
+			return { ok: false, message: none.message };
+		return { ok: true, code: data.code, label, quotes };
+	});
 
 export const placeOrder = createServerFn({ method: "POST" })
 	.validator((input: unknown): PlaceOrderInput => {
@@ -147,6 +244,10 @@ export const placeOrder = createServerFn({ method: "POST" })
 			cardBrand: text("cardBrand"),
 			cardLast4: text("cardLast4"),
 			noCancellationAccepted: text("noCancellationAccepted") === "true",
+			voucherCode: normalizeVoucherCode(text("voucherCode")).slice(
+				0,
+				VOUCHER_CODE_MAX,
+			),
 		};
 	})
 	.handler(async ({ data }): Promise<PlaceOrderResult> => {
@@ -217,10 +318,37 @@ export const placeOrder = createServerFn({ method: "POST" })
 			listLiveSales(),
 			method,
 		);
-		const cart = withPromo(
-			priced,
-			promoForNextOrder(data.details.serialNumber, priced.lines, method),
+		const promo = promoForNextOrder(
+			data.details.serialNumber,
+			priced.lines,
+			method,
 		);
+		// A voucher that doesn't work stops the order, rather than leaving the
+		// shopper to find out it wasn't taken off.
+		let voucher: ReturnType<typeof appliedVoucher> | undefined;
+		if (data.voucherCode) {
+			const customer = await getSessionUser();
+			const { voucher: found, check } = checkVoucherCode(data.voucherCode, {
+				who: {
+					email: data.details.email,
+					serialNumber: data.details.serialNumber,
+					customerId: customer && !customer.isStaff ? customer.id : undefined,
+				},
+				lines: priced.lines,
+				method,
+			});
+			if (!found || !check.ok) {
+				const problem = check.ok ? "It can’t be used." : check.message;
+				return {
+					ok: false,
+					message: `Voucher ${data.voucherCode}: ${problem} Remove it or change your order.`,
+					fieldErrors: { voucherCode: problem },
+				};
+			}
+			voucher = appliedVoucher(found, check.amount);
+		}
+		// One discount per order: the bigger of the promo and the voucher.
+		const cart = withPromo(priced, betterDiscount(promo, voucher));
 		if (cart.lines.length === 0) {
 			return { ok: false, message: "Your bag is empty." };
 		}
@@ -291,6 +419,12 @@ export const placeOrder = createServerFn({ method: "POST" })
 			);
 			return { ok: true, orderId: id, number: order.number };
 		} catch (error) {
+			if (error instanceof VoucherRuleError)
+				return {
+					ok: false,
+					message: error.message,
+					fieldErrors: { voucherCode: error.message },
+				};
 			if (error instanceof OrderRuleError) {
 				return { ok: false, message: error.message };
 			}
