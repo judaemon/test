@@ -186,7 +186,7 @@ A single warm rose family on cream paper, with sage and butter as small supporti
 
 ### Hierarchy
 - **Display** (600, 2.25rem on phones up to 3rem, tight leading, slight negative tracking): the main heading on shop pages and the home hero.
-- **Headline** (600, 1.875rem): page titles, including every admin page title.
+- **Headline** (600, 1.875rem): page titles, including every admin page title (1.5rem in the admin below desktop width, to save room on an iPad).
 - **Title** (600, 1.125–1.25rem): bouquet names on product cards and section headings in the shop.
 - **Wordmark** (500, uppercase, 0.32em tracking): the ORAIA name only. Set it through the `Wordmark` component, which also corrects the trailing letter spacing.
 - **Body** (400, 0.875rem in most UI, 1rem on phones for fields so iOS doesn't zoom): descriptions, forms, tables, prices.
@@ -205,7 +205,7 @@ Content sits in a centered column up to 72rem wide (`max-w-6xl`) with side gutte
 
 On phones, the bouquet grid shows three across with photos filling the width and the name and price under each. Wide admin tables turn into stacked cards below 48rem (`.stack-table`): each cell takes half a row, with its column name as a small uppercase label above it.
 
-The admin is a two-column shell on large screens: a 240px white sidebar and the working area on cream. On phones and upright iPads the sidebar becomes a drawer that slides in from the left over a rose-tinted overlay. Admin controls are 44px tall on touch screens and drop to 40px from the `sm` breakpoint.
+The admin is a two-column shell on large screens: a 240px white sidebar and the working area on cream. The admin is used mostly on iPads, so the top of a page stays short there and the list or table starts in the first screen: an admin page header puts the title and its buttons on one row with the description under them (`PageHeader`), buttons used now and then fold into a More menu (`MoreMenu`), a list's search, filters and sort keep to one row with the filters scrolling sideways (`ListToolbar`), and a header only stays pinned while scrolling on a wide, tall desktop screen (the `roomy` variant), unless it's a single short row such as Save on Arrange shop order. The Orders totals show as a slim row of tiles below desktop width, with Show details for the full cards. On phones and upright iPads the sidebar becomes a drawer that slides in from the left over a rose-tinted overlay. Admin controls are 44px tall on touch screens and drop to 40px from the `sm` breakpoint.
 
 Everything must work on a phone, and pages must stay light enough for a weak mobile signal.
 

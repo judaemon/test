@@ -489,15 +489,12 @@ function OrdersPage() {
 							}
 						/>
 
-						<ArrangementCards
+						<OrderTotals
 							cards={data().summary}
 							orders={data().orderSummary}
 							selected={parseList(search().arrangement)}
 							onSelect={(key) => setSearch({ arrangement: key })}
-						/>
-						<CancelledToggle
-							summary={data().orderSummary}
-							onChange={(count) =>
+							onCountCancelled={(count) =>
 								setSearch({ cancelled: count ? "count" : undefined })
 							}
 						/>
@@ -1555,7 +1552,7 @@ function CancelledToggle(props: {
 	const cancelled = () => props.summary.cancelled;
 	return (
 		<Show when={cancelled().orders > 0}>
-			<label class="-mt-3 mb-5 flex min-h-10 w-fit cursor-pointer items-center gap-2 text-sm text-petal-900/70">
+			<label class="flex min-h-10 w-fit cursor-pointer items-center gap-2 text-sm text-petal-900/70">
 				<input
 					type="checkbox"
 					checked={props.summary.countsCancelled}
@@ -1586,6 +1583,174 @@ const SUMMARY_STAGES = [
 	{ key: "done", label: "Done", class: "bg-success text-success-foreground" },
 ] as const;
 
+const TOTALS_VIEW_KEY = "admin-order-totals";
+/** The width from which the full cards show unless this device chose. */
+const DESKTOP = "(min-width: 80rem)";
+
+/**
+ * The totals above the orders. On a desktop they're full cards; on an iPad or
+ * phone a slim row of tiles, so the table starts high on the screen. Either
+ * can be switched to the other, and the device remembers.
+ */
+function OrderTotals(props: {
+	cards: ArrangementSummary[];
+	orders: OrderSummary;
+	selected: string[];
+	onSelect: (key: string | undefined) => void;
+	onCountCancelled: (count: boolean) => void;
+}) {
+	// "auto" lets the screen width decide, in CSS, so nothing jumps on load.
+	const [view, setView] = createSignal<"auto" | "cards" | "tiles">("auto");
+	onMount(() => {
+		const saved = localStorage.getItem(TOTALS_VIEW_KEY);
+		if (saved === "cards" || saved === "tiles") setView(saved);
+	});
+	const showingCards = () =>
+		view() === "cards" ||
+		(view() === "auto" && window.matchMedia(DESKTOP).matches);
+	const toggle = () => {
+		const next = showingCards() ? "tiles" : "cards";
+		setView(next);
+		localStorage.setItem(TOTALS_VIEW_KEY, next);
+	};
+	return (
+		<>
+			<div
+				class={cn(
+					view() === "auto" && "hidden xl:block",
+					view() === "tiles" && "hidden",
+				)}
+			>
+				<ArrangementCards
+					cards={props.cards}
+					orders={props.orders}
+					selected={props.selected}
+					onSelect={props.onSelect}
+				/>
+			</div>
+			<div
+				class={cn(
+					view() === "auto" && "xl:hidden",
+					view() === "cards" && "hidden",
+				)}
+			>
+				<ArrangementTiles
+					cards={props.cards}
+					orders={props.orders}
+					selected={props.selected}
+					onSelect={props.onSelect}
+				/>
+			</div>
+			<div class="mb-2 flex flex-wrap items-center justify-between gap-x-4">
+				<CancelledToggle
+					summary={props.orders}
+					onChange={props.onCountCancelled}
+				/>
+				<button
+					type="button"
+					onClick={toggle}
+					class={cn(adminButton.ghost, "ml-auto")}
+				>
+					<Show
+						when={view() === "auto"}
+						fallback={view() === "cards" ? "Show less" : "Show details"}
+					>
+						<span class="xl:hidden">Show details</span>
+						<span class="hidden xl:inline">Show less</span>
+					</Show>
+				</button>
+			</div>
+		</>
+	);
+}
+
+/**
+ * The totals as a slim row: each type's count and how many are new. Picking
+ * one shows only that type, like the cards.
+ */
+function ArrangementTiles(props: {
+	cards: ArrangementSummary[];
+	orders: OrderSummary;
+	selected: string[];
+	onSelect: (key: string | undefined) => void;
+}) {
+	const allShown = () => props.selected.length === 0;
+	const tile =
+		"flex min-w-32 flex-1 shrink-0 flex-col items-start rounded-2xl border px-3 py-2 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-petal-500";
+	return (
+		<section
+			aria-label="Orders and bouquets by arrangement type"
+			class="-mx-1 mb-1 flex gap-2 overflow-x-auto px-1 pb-1"
+		>
+			<button
+				type="button"
+				disabled={allShown()}
+				title={allShown() ? undefined : "Show every type again"}
+				onClick={() => props.onSelect(undefined)}
+				class={cn(
+					tile,
+					"border-petal-200 bg-petal-50",
+					!allShown() && "hover:border-petal-400",
+				)}
+			>
+				<span class="text-xs font-medium text-petal-900/70">
+					{allShown() ? "Total ordered" : "Show every type"}
+				</span>
+				<span class="flex items-baseline gap-1.5">
+					<span class="font-display text-xl font-semibold tabular-nums">
+						{props.orders.items.toLocaleString()}
+					</span>
+					<span class="text-xs whitespace-nowrap text-petal-900/60">
+						in {props.orders.orders.toLocaleString()}{" "}
+						{props.orders.orders === 1 ? "order" : "orders"}
+					</span>
+				</span>
+			</button>
+			<For each={props.cards}>
+				{(card) => {
+					const active = () =>
+						props.selected.length === 1 && props.selected[0] === card.key;
+					const dimmed = () => props.selected.length > 0 && !active();
+					return (
+						<button
+							type="button"
+							aria-pressed={active()}
+							title={
+								active()
+									? "Show every type again"
+									: `Show only ${card.label.toLowerCase()}`
+							}
+							onClick={() => props.onSelect(active() ? undefined : card.key)}
+							class={cn(
+								tile,
+								"bg-white",
+								active()
+									? "border-petal-700 shadow-[inset_0_0_0_1px] shadow-petal-700"
+									: "border-petal-100 hover:border-petal-300",
+								dimmed() && "opacity-60 hover:opacity-100",
+							)}
+						>
+							<span class="text-xs font-medium text-petal-900/70">
+								{card.label}
+							</span>
+							<span class="flex items-baseline gap-1.5">
+								<span class="font-display text-xl font-semibold tabular-nums">
+									{card.bouquets.toLocaleString()}
+								</span>
+								<Show when={card.stages.new}>
+									<span class="rounded-full bg-petal-100 px-1.5 text-xs whitespace-nowrap tabular-nums text-petal-700">
+										{card.stages.new} new
+									</span>
+								</Show>
+							</span>
+						</button>
+					);
+				}}
+			</For>
+		</section>
+	);
+}
+
 /**
  * One card per arrangement type: how many were ordered and how far they are.
  * Picking a card shows only that type; picking it again shows them all.
@@ -1600,7 +1765,7 @@ function ArrangementCards(props: {
 	return (
 		<section
 			aria-label="Orders and bouquets by arrangement type"
-			class="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5"
+			class="mb-2 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5"
 		>
 			{/* The total, set apart from the type cards: orders, then what's in them. */}
 			<button

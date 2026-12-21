@@ -704,7 +704,7 @@ function AdminLayout() {
 						/>
 					</div>
 				</header>
-				<main class="min-w-0 px-4 py-6 sm:px-6 lg:px-8 lg:py-8 print:p-0">
+				<main class="min-w-0 px-4 py-5 sm:px-6 lg:px-7 xl:px-8 xl:py-8 print:p-0">
 					<Show when={user()}>
 						{/* No event current: say so first, on every event page. */}
 						<Show when={showsOneEvent(location().pathname)}>

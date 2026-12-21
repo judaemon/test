@@ -1,4 +1,5 @@
 import * as PopoverPrimitive from "@kobalte/core/popover";
+import type { JSX } from "solid-js";
 import {
 	createEffect,
 	createSignal,
@@ -6,6 +7,7 @@ import {
 	Index,
 	on,
 	onCleanup,
+	onMount,
 	Show,
 } from "solid-js";
 
@@ -67,9 +69,11 @@ export function ListToolbar(props: {
 	};
 
 	return (
-		<div class="mb-5 flex flex-col gap-2">
-			<div class="flex flex-wrap items-center gap-2">
-				<label class="flex h-10 w-full items-center gap-2 rounded-xl border border-petal-200 bg-white px-3 transition-colors focus-within:border-petal-500 focus-within:ring-2 focus-within:ring-petal-500/30 sm:w-64">
+		<div class="mb-4 flex flex-col gap-2 xl:mb-5">
+			{/* One row from tablet width up: the filters scroll sideways rather
+			    than wrapping onto more lines and pushing the list down. */}
+			<div class="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+				<label class="flex h-10 w-full items-center gap-2 rounded-xl border border-petal-200 bg-white px-3 transition-colors focus-within:border-petal-500 focus-within:ring-2 focus-within:ring-petal-500/30 sm:w-52 sm:shrink-0 lg:w-60 xl:w-64">
 					<svg
 						aria-hidden="true"
 						viewBox="0 0 24 24"
@@ -92,36 +96,83 @@ export function ListToolbar(props: {
 						class="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-petal-900/40 sm:text-sm"
 					/>
 				</label>
-				{/* By position: counts change on every tick, and an open panel must stay. */}
-				<Index each={props.filters}>
-					{(filter) => (
-						<FacetFilter
-							label={filter().label}
-							options={filter().options}
-							selected={filter().selected}
-							onChange={(selected) => filter().onChange(selected)}
-						/>
-					)}
-				</Index>
-				<Show when={props.filtered}>
-					<button
-						type="button"
-						onClick={() => {
-							clearTimeout(debounce);
-							setQuery("");
-							props.onClear();
-						}}
-						class="inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-petal-900/70 transition-colors outline-none hover:bg-petal-100 hover:text-petal-900 focus-visible:ring-2 focus-visible:ring-petal-500"
-					>
-						Reset
-						<span aria-hidden="true">✕</span>
-					</button>
-				</Show>
+				<FilterStrip>
+					{/* By position: counts change on every tick, and an open panel must stay. */}
+					<Index each={props.filters}>
+						{(filter) => (
+							<FacetFilter
+								label={filter().label}
+								options={filter().options}
+								selected={filter().selected}
+								onChange={(selected) => filter().onChange(selected)}
+							/>
+						)}
+					</Index>
+					<Show when={props.filtered}>
+						<button
+							type="button"
+							onClick={() => {
+								clearTimeout(debounce);
+								setQuery("");
+								props.onClear();
+							}}
+							class="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-medium text-petal-900/70 transition-colors outline-none hover:bg-petal-100 hover:text-petal-900 focus-visible:ring-2 focus-visible:ring-petal-500"
+						>
+							Reset
+							<span aria-hidden="true">✕</span>
+						</button>
+					</Show>
+				</FilterStrip>
 				<SortMenu sort={props.sort} />
 			</div>
 			<p class="text-sm text-petal-900/60" aria-live="polite">
 				{props.summary}
 			</p>
+		</div>
+	);
+}
+
+/**
+ * Filter buttons in a row that scrolls sideways when they don't all fit, with
+ * the side that has more faded out so it's clear there's more to swipe to.
+ */
+export function FilterStrip(props: { children: JSX.Element; class?: string }) {
+	const [more, setMore] = createSignal<"start" | "end" | "both">();
+	let strip: HTMLDivElement | undefined;
+	const measure = () => {
+		if (!strip) return;
+		const start = strip.scrollLeft > 1;
+		const end = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1;
+		setMore(start && end ? "both" : start ? "start" : end ? "end" : undefined);
+	};
+	onMount(() => {
+		if (!strip) return;
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(strip);
+		// Chips change width as filters are ticked.
+		const mutations = new MutationObserver(measure);
+		mutations.observe(strip, {
+			childList: true,
+			subtree: true,
+			characterData: true,
+		});
+		onCleanup(() => {
+			observer.disconnect();
+			mutations.disconnect();
+		});
+	});
+	return (
+		<div
+			ref={strip}
+			onScroll={measure}
+			data-more={more()}
+			class={cn(
+				"filter-strip -my-1 flex min-w-0 flex-1 basis-0 items-center gap-2 overflow-x-auto py-1 px-0.5",
+				props.class,
+			)}
+		>
+			{props.children}
 		</div>
 	);
 }
@@ -141,7 +192,7 @@ function SortMenu(props: { sort: ToolbarSort }) {
 		>
 			<PopoverPrimitive.Trigger
 				aria-label={`Sort by: ${current()?.label}`}
-				class="inline-flex h-10 items-center gap-2 rounded-xl border border-petal-200 bg-white px-3 text-sm font-medium transition-colors outline-none hover:bg-petal-50 focus-visible:ring-2 focus-visible:ring-petal-500 sm:ml-auto"
+				class="inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-petal-200 bg-white px-3 text-sm font-medium transition-colors outline-none hover:bg-petal-50 focus-visible:ring-2 focus-visible:ring-petal-500 sm:ml-auto"
 			>
 				<svg
 					aria-hidden="true"

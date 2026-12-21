@@ -573,16 +573,17 @@ export function NoEventNotice(props: {
 		>
 			<section
 				aria-label="No event right now"
-				class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-petal-200 bg-white px-4 py-3.5 text-sm print:hidden"
+				class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-petal-200 bg-white px-3 py-2 text-sm xl:mb-6 print:hidden"
 			>
-				<span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-petal-50 text-petal-700">
-					<PauseIcon class="size-5" />
+				<span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-petal-50 text-petal-700">
+					<PauseIcon class="size-4" />
 				</span>
+				{/* One run of text, so the notice takes two lines at most on an iPad. */}
 				<div class="min-w-0 flex-1 basis-60">
-					<p class="font-semibold text-petal-900">
-						{noEvents() ? "No event yet" : "No event right now"}
-					</p>
-					<p class="mt-0.5 text-petal-900/70">
+					<p class="text-petal-900/70">
+						<span class="font-semibold text-petal-900">
+							{noEvents() ? "No event yet." : "No event right now."}
+						</span>{" "}
 						The shop is view only and isn’t taking orders
 						{noEvents()
 							? ". Add an event and make it current to open it."

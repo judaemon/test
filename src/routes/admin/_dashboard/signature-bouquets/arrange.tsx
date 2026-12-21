@@ -97,7 +97,7 @@ function ArrangePage() {
 	return (
 		<div>
 			{/* Stays in view on wider screens, so Save is there from any row. */}
-			<div class="flow-root lg:sticky lg:top-0 lg:z-10 lg:-mx-8 lg:-mt-8 lg:bg-cream lg:px-8 lg:pt-8">
+			<div class="flow-root lg:sticky lg:top-16 lg:z-10 lg:-mx-7 lg:-mt-3 lg:bg-cream lg:px-7 lg:pt-3 xl:-mx-8 xl:px-8">
 				<PageHeader
 					title="Arrange shop order"
 					description="Drag a bouquet by its handle, or use the arrows. Shoppers see the new order once you save."

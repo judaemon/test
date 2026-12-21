@@ -18,6 +18,9 @@ import {
 	adminButton,
 	adminCard,
 	ConfirmButton,
+	ConfirmDialog,
+	MoreMenu,
+	MoreMenuItem,
 	PageHeader,
 	Toggle,
 	toastError,
@@ -104,6 +107,8 @@ export const Route = createFileRoute("/admin/_dashboard/signature-bouquets/")({
 
 function InventoryPage() {
 	const canEdit = () => can(context().user, "catalog.arrangements");
+	// "Update orders’ flowers and wrappers", asked from the More menu.
+	const [syncOpen, setSyncOpen] = createSignal(false);
 	const loaded = Route.useLoaderData();
 	const context = Route.useRouteContext();
 	const sizes = useSizes();
@@ -245,53 +250,14 @@ function InventoryPage() {
 				<WatermarkPhotos />
 				<OptimizePhotos />
 			</Show>
-			{/* Stays in view on wider screens; on phones it would fill the screen. */}
-			<div class="flow-root lg:sticky lg:top-0 lg:z-10 lg:-mx-8 lg:-mt-8 lg:bg-cream lg:px-8 lg:pt-8">
+			{/* Stays in view on big screens; on an iPad or phone it would leave too little room for the list. */}
+			<div class="flow-root roomy:sticky roomy:top-16 roomy:z-10 roomy:-mx-8 roomy:-mt-3 roomy:bg-cream roomy:px-8 roomy:pt-3">
 				<PageHeader
 					title="Floral arrangements"
 					description="Changes here save straight away. Show in shop lists or hides the whole bouquet; a style that isn’t Available stays listed but can’t be ordered."
 					actions={
 						<>
-							{/* A copy of the photos without the watermark, off the server. */}
-							<Show when={can(context().user, "catalog.originals")}>
-								<a
-									href="/api/admin/photo-backup"
-									download=""
-									class={adminButton.secondary}
-									title="Every bouquet photo without the watermark, as a zip"
-								>
-									Download original photos
-								</a>
-							</Show>
-							<Link
-								to="/admin/signature-bouquets/florist"
-								class={adminButton.secondary}
-							>
-								Florist list
-							</Link>
 							<Show when={canEdit()}>
-								<ConfirmButton
-									class={adminButton.secondary}
-									title="Update flowers and wrappers on open orders?"
-									description="Every bouquet on a new or being-made order gets the flowers its arrangement has now, and its wrapper if it was ordered with none, so the reports and florist sheets match. A wrapper a bouquet already has is kept. Done and cancelled orders, and custom bouquets, stay as they are. Each change is kept in Logs. Saving an arrangement already does this for its own orders."
-									confirmLabel="Update orders"
-									onConfirm={async () => {
-										try {
-											const result = await syncAllOrderRecipesFn();
-											toastSuccess(
-												!result.enabled
-													? "Orders keep their own flowers now; nothing changed."
-													: result.orders
-														? `Updated ${result.bouquets} ${result.bouquets === 1 ? "bouquet" : "bouquets"} in ${result.orders} ${result.orders === 1 ? "order" : "orders"}.`
-														: "Every open order already has its arrangement’s flowers and wrapper.",
-											);
-										} catch (error) {
-											toastError(error);
-										}
-									}}
-								>
-									Update orders’ flowers and wrappers
-								</ConfirmButton>
 								<Link
 									to="/admin/signature-bouquets/arrange"
 									class={adminButton.secondary}
@@ -300,6 +266,36 @@ function InventoryPage() {
 									Rearrange shop
 								</Link>
 							</Show>
+							{/* Used now and then, so folded away to keep the header one row. */}
+							<MoreMenu>
+								<MoreMenuItem
+									hint="Every bouquet to make, for the florists"
+									onSelect={() =>
+										void navigate({ to: "/admin/signature-bouquets/florist" })
+									}
+								>
+									Florist list
+								</MoreMenuItem>
+								{/* A copy of the photos without the watermark, off the server. */}
+								<Show when={can(context().user, "catalog.originals")}>
+									<MoreMenuItem
+										hint="Every bouquet photo without the watermark, as a zip"
+										onSelect={() =>
+											window.location.assign("/api/admin/photo-backup")
+										}
+									>
+										Download original photos
+									</MoreMenuItem>
+								</Show>
+								<Show when={canEdit()}>
+									<MoreMenuItem
+										hint="Give open orders the flowers and wrappers set here now"
+										onSelect={() => setSyncOpen(true)}
+									>
+										Update orders’ flowers and wrappers
+									</MoreMenuItem>
+								</Show>
+							</MoreMenu>
 							<Show when={canEdit()}>
 								<Link
 									to="/admin/signature-bouquets/$productId"
@@ -311,6 +307,27 @@ function InventoryPage() {
 							</Show>
 						</>
 					}
+				/>
+				<ConfirmDialog
+					open={syncOpen()}
+					onOpenChange={setSyncOpen}
+					title="Update flowers and wrappers on open orders?"
+					description="Every bouquet on a new or being-made order gets the flowers its arrangement has now, and its wrapper if it was ordered with none, so the reports and florist sheets match. A wrapper a bouquet already has is kept. Done and cancelled orders, and custom bouquets, stay as they are. Each change is kept in Logs. Saving an arrangement already does this for its own orders."
+					confirmLabel="Update orders"
+					onConfirm={async () => {
+						try {
+							const result = await syncAllOrderRecipesFn();
+							toastSuccess(
+								!result.enabled
+									? "Orders keep their own flowers now; nothing changed."
+									: result.orders
+										? `Updated ${result.bouquets} ${result.bouquets === 1 ? "bouquet" : "bouquets"} in ${result.orders} ${result.orders === 1 ? "order" : "orders"}.`
+										: "Every open order already has its arrangement’s flowers and wrapper.",
+							);
+						} catch (error) {
+							toastError(error);
+						}
+					}}
 				/>
 				<ListToolbar
 					query={search().q ?? ""}
@@ -477,16 +494,20 @@ function InventoryPage() {
 									!product.isVisible && "opacity-60",
 								)}
 							>
-								<table class="stack-table w-full text-left text-sm md:min-w-[900px] md:table-fixed">
+								<table class="stack-table w-full text-left text-sm md:min-w-[680px] md:table-fixed xl:min-w-[900px]">
 									<thead class="text-xs uppercase tracking-wide text-petal-900/55">
 										<tr>
 											<th class="px-5 py-2 font-medium">Style</th>
-											<th class="px-3 py-2 font-medium md:w-52">Price</th>
-											<th class="px-3 py-2 font-medium md:w-56">Available</th>
-											<th class="px-3 py-2 font-medium md:w-56">
+											<th class="px-3 py-2 font-medium md:w-36 xl:w-52">
+												Price
+											</th>
+											<th class="px-3 py-2 font-medium md:w-40 xl:w-56">
+												Available
+											</th>
+											<th class="px-3 py-2 font-medium md:w-40 xl:w-56">
 												Ready-made stock
 											</th>
-											<th class="px-3 py-2 md:w-16">
+											<th class="px-3 py-2 md:w-14 xl:w-16">
 												<span class="sr-only">Actions</span>
 											</th>
 										</tr>
@@ -728,7 +749,8 @@ function VariantRow(props: {
 				</div>
 			</td>
 			<td data-controls data-label="Price" class="px-5 py-2 md:px-3 md:py-2.5">
-				<div class="flex items-center gap-2">
+				{/* On a narrow column "Saved ✓" drops under the field. */}
+				<div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
 					<label class="flex h-10 w-28 items-center rounded-lg border border-petal-200 bg-white pl-2.5 transition-colors focus-within:border-petal-500 focus-within:ring-2 focus-within:ring-petal-500/30 hover:border-petal-300 sm:h-9">
 						<span aria-hidden="true" class="text-petal-900/55">
 							₱
@@ -753,7 +775,10 @@ function VariantRow(props: {
 							class="h-full w-full min-w-0 bg-transparent px-1.5 text-base tabular-nums outline-none sm:text-sm [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
 						/>
 					</label>
-					<span class="w-14 text-xs text-sage-600" aria-live="polite">
+					<span
+						class="whitespace-nowrap text-xs text-sage-600 xl:w-14"
+						aria-live="polite"
+					>
 						{saved() === "price" ? "Saved ✓" : ""}
 					</span>
 				</div>
@@ -763,7 +788,7 @@ function VariantRow(props: {
 				data-label="Available"
 				class="px-5 py-2 md:px-3 md:py-2.5"
 			>
-				<div class="flex items-center gap-2">
+				<div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
 					<Toggle
 						disabled={!canEdit()}
 						label={`${label()} available`}
@@ -783,7 +808,10 @@ function VariantRow(props: {
 					>
 						{props.variant.isAvailable ? "Available" : "Not available"}
 					</span>
-					<span class="w-14 text-xs text-sage-600" aria-live="polite">
+					<span
+						class="whitespace-nowrap text-xs text-sage-600 xl:w-14"
+						aria-live="polite"
+					>
 						{saved() === "available" ? "Saved ✓" : ""}
 					</span>
 				</div>

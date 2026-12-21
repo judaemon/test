@@ -1,3 +1,4 @@
+import * as DropdownMenu from "@kobalte/core/dropdown-menu";
 import type { ComponentProps, JSX } from "solid-js";
 import {
 	children,
@@ -234,18 +235,20 @@ export function PageHeader(props: {
 	const description = children(() => props.description);
 	const actions = children(() => props.actions);
 	return (
-		<div class="mb-6 flex flex-wrap items-end justify-between gap-4">
-			{/* A long description wraps here rather than pushing the actions below it. */}
-			<div class="min-w-0 flex-1 basis-80">
-				<h1 class="font-display type-soft text-3xl font-semibold tracking-tight">
+		// The title and its buttons share one row and the description runs the
+		// full width under them, so the header stays short on an iPad and the
+		// list below it starts high on the screen.
+		<div class="mb-4 xl:mb-6">
+			<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+				<h1 class="min-w-0 font-display type-soft text-2xl font-semibold tracking-tight xl:text-3xl">
 					{props.title}
 				</h1>
-				<Show when={description()}>
-					<p class="mt-1 text-sm text-petal-900/65">{description()}</p>
+				<Show when={actions()}>
+					<div class="flex flex-wrap items-center gap-2">{actions()}</div>
 				</Show>
 			</div>
-			<Show when={actions()}>
-				<div class="flex flex-wrap items-center gap-2">{actions()}</div>
+			<Show when={description()}>
+				<p class="mt-1 max-w-4xl text-sm text-petal-900/65">{description()}</p>
 			</Show>
 		</div>
 	);
@@ -325,49 +328,121 @@ export function ConfirmButton(
 		"children",
 	]);
 	const [open, setOpen] = createSignal(false);
-	const [busy, setBusy] = createSignal(false);
-	const confirm = async () => {
-		setBusy(true);
-		try {
-			await local.onConfirm();
-			setOpen(false);
-		} finally {
-			setBusy(false);
-		}
-	};
 	return (
 		<>
 			<button type="button" {...buttonProps} onClick={() => setOpen(true)}>
 				{local.children}
 			</button>
-			<AlertDialog open={open()} onOpenChange={setOpen}>
-				<AlertDialogContent class="max-w-sm rounded-2xl bg-white text-petal-900">
-					<AlertDialogTitle class="font-display type-soft text-xl">
-						{local.title}
-					</AlertDialogTitle>
-					<AlertDialogDescription class="text-sm text-petal-900/70">
-						{local.description}
-					</AlertDialogDescription>
-					<div class="mt-2 flex justify-end gap-2">
-						<button
-							type="button"
-							class={adminButton.secondary}
-							onClick={() => setOpen(false)}
-						>
-							Keep it
-						</button>
-						<button
-							type="button"
-							class={adminButton.primary}
-							disabled={busy()}
-							onClick={confirm}
-						>
-							{busy() ? "Working…" : local.confirmLabel}
-						</button>
-					</div>
-				</AlertDialogContent>
-			</AlertDialog>
+			<ConfirmDialog
+				open={open()}
+				onOpenChange={setOpen}
+				title={local.title}
+				description={local.description}
+				confirmLabel={local.confirmLabel}
+				onConfirm={local.onConfirm}
+			/>
 		</>
+	);
+}
+
+/** The "are you sure?" step on its own, for opening from a menu. */
+export function ConfirmDialog(props: {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	title: string;
+	description: JSX.Element;
+	confirmLabel: string;
+	onConfirm: () => void | Promise<void>;
+}) {
+	const [busy, setBusy] = createSignal(false);
+	const confirm = async () => {
+		setBusy(true);
+		try {
+			await props.onConfirm();
+			props.onOpenChange(false);
+		} finally {
+			setBusy(false);
+		}
+	};
+	return (
+		<AlertDialog open={props.open} onOpenChange={props.onOpenChange}>
+			<AlertDialogContent class="max-w-sm rounded-2xl bg-white text-petal-900">
+				<AlertDialogTitle class="font-display type-soft text-xl">
+					{props.title}
+				</AlertDialogTitle>
+				<AlertDialogDescription class="text-sm text-petal-900/70">
+					{props.description}
+				</AlertDialogDescription>
+				<div class="mt-2 flex justify-end gap-2">
+					<button
+						type="button"
+						class={adminButton.secondary}
+						onClick={() => props.onOpenChange(false)}
+					>
+						Keep it
+					</button>
+					<button
+						type="button"
+						class={adminButton.primary}
+						disabled={busy()}
+						onClick={confirm}
+					>
+						{busy() ? "Working…" : props.confirmLabel}
+					</button>
+				</div>
+			</AlertDialogContent>
+		</AlertDialog>
+	);
+}
+
+/**
+ * Buttons a page needs now and then, folded into one "More" menu so the
+ * header keeps to a single row on an iPad. Fill it with `MoreMenuItem`s.
+ */
+export function MoreMenu(props: { label?: string; children: JSX.Element }) {
+	return (
+		<DropdownMenu.Root placement="bottom-end" gutter={6}>
+			<DropdownMenu.Trigger class={adminButton.secondary}>
+				{props.label ?? "More"}
+				<svg
+					aria-hidden="true"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.8"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					class="size-4 text-petal-900/60"
+				>
+					<path d="m6 9 6 6 6-6" />
+				</svg>
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Portal>
+				<DropdownMenu.Content class="z-50 w-max max-w-[min(22rem,calc(100vw-1.5rem))] origin-[var(--kb-menu-content-transform-origin)] rounded-2xl border border-petal-100 bg-white p-1.5 text-petal-900 shadow-[0_16px_40px_-16px_rgb(92_31_49/0.35)] outline-none data-[expanded]:animate-in data-[expanded]:fade-in-0 data-[expanded]:zoom-in-95 data-[closed]:animate-out data-[closed]:fade-out-0 data-[closed]:zoom-out-95">
+					{props.children}
+				</DropdownMenu.Content>
+			</DropdownMenu.Portal>
+		</DropdownMenu.Root>
+	);
+}
+
+/** One choice in a `MoreMenu`. */
+export function MoreMenuItem(props: {
+	onSelect: () => void;
+	/** A line under the name saying what it does. */
+	hint?: string;
+	children: JSX.Element;
+}) {
+	return (
+		<DropdownMenu.Item
+			onSelect={props.onSelect}
+			class="flex min-h-11 w-full cursor-pointer select-none flex-col items-start justify-center rounded-xl px-3 py-2 text-left text-sm text-petal-900 outline-none transition-colors data-[highlighted]:bg-petal-100"
+		>
+			<span class="font-medium">{props.children}</span>
+			<Show when={props.hint}>
+				<span class="text-xs text-petal-900/60">{props.hint}</span>
+			</Show>
+		</DropdownMenu.Item>
 	);
 }
 

@@ -182,7 +182,8 @@ function BattalionsReport() {
 			<div
 				class={cn(
 					"mb-8 grid gap-5 print:hidden",
-					shown().length > 1 && "lg:grid-cols-2",
+					// Side by side only on a desktop: on an iPad the money columns get cut off.
+					shown().length > 1 && "xl:grid-cols-2",
 				)}
 			>
 				<For each={shown()}>

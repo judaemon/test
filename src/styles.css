@@ -3,6 +3,9 @@
 @plugin "tailwindcss-animate";
 
 @custom-variant dark (&:is(.dark *));
+/* A wide and tall screen (a desktop, not an iPad), where a header can stay
+   pinned and still leave most of the screen for the list. */
+@custom-variant roomy (@media (min-width: 80rem) and (min-height: 56rem));
 
 body {
   @apply m-0;
@@ -353,4 +356,32 @@ input[type='search']::-webkit-search-cancel-button:hover {
     scrollbar-width: thin;
     scrollbar-color: var(--color-petal-200) transparent;
   }
+}
+
+/* A row of filter buttons that scrolls sideways on an iPad instead of
+   wrapping onto more lines. No scrollbar; the edge that has more fades out. */
+.filter-strip {
+  scrollbar-width: none;
+}
+.filter-strip > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.filter-strip::-webkit-scrollbar {
+  display: none;
+}
+.filter-strip[data-more="end"] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+}
+.filter-strip[data-more="start"] {
+  mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent);
+}
+.filter-strip[data-more="both"] {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 2.5rem,
+    #000 calc(100% - 2.5rem),
+    transparent
+  );
 }
