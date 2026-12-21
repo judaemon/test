@@ -7,6 +7,7 @@ import {
 	saleCovers,
 	shopToday,
 } from "~/lib/sale";
+import type { VoucherTerms } from "~/lib/voucher";
 
 export const ORDER_PROMO_NAME_MAX = 60;
 export const ORDER_PROMO_TERMS_MAX = 600;
@@ -52,6 +53,8 @@ export interface AppliedPromo {
 	paymentMethods?: PaymentMethod[];
 	/** Set when it was a voucher the shopper typed (`id` is then the voucher's). */
 	code?: string;
+	/** A voucher's rules as the order got it, to work it out again on edits. */
+	terms?: VoucherTerms;
 }
 
 export type OrderPromoStatus = "off" | "scheduled" | "live" | "ended";

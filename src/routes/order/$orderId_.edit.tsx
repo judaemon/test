@@ -55,10 +55,11 @@ import {
 	recallOrderEmail,
 	rememberOrderEmail,
 } from "~/lib/order-edit";
-import { type PricedLine, priceCart } from "~/lib/pricing";
+import { type PricedLine, priceCart, roundMoney } from "~/lib/pricing";
 import { formatPrice, lineName, MAX_PER_ORDER } from "~/lib/product";
 import { useSales } from "~/lib/use-catalog";
 import { cn } from "~/lib/utils";
+import { discountAfterEdit } from "~/lib/voucher";
 import { getCatalog } from "~/server/catalog";
 import { confirmOrderEmail, getOrder, updateMyOrder } from "~/server/orders";
 import type { Product } from "~/types/product";
@@ -217,9 +218,25 @@ function EditForm(props: {
 			.map((item) => ({ ...item.line, quantity: item.quantity })),
 	);
 	const bouquets = createMemo(() => bagBouquets(lines()));
-	const total = () =>
-		props.order.deliveryFee +
+	const subtotal = () =>
 		lines().reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
+	/**
+	 * The order's voucher or promo for the bouquets as edited, worked out the
+	 * way saving will: a voucher by its own rules, or why it comes off.
+	 */
+	const discount = createMemo(() =>
+		discountAfterEdit(
+			props.order.promo,
+			lines().map((line) => ({
+				...line,
+				lineTotal: roundMoney(line.unitPrice * line.quantity),
+			})),
+		),
+	);
+	const total = () =>
+		roundMoney(
+			props.order.deliveryFee + subtotal() - (discount().promo?.amount ?? 0),
+		);
 	const totalCount = () => lines().reduce((sum, l) => sum + l.quantity, 0);
 	const original = (key: string) =>
 		props.order.lines.find((line) => lineKey(line) === key);
@@ -478,6 +495,27 @@ function EditForm(props: {
 						This is the only bouquet on your order, so it can’t be removed. You
 						can change it to a different one.
 					</p>
+				</Show>
+				<Show when={discount().promo}>
+					{(promo) => (
+						<p class="mt-4 flex justify-between border-t border-petal-100 pt-4 text-sm text-sale">
+							<span>{promo().name}</span>
+							<span class="tabular-nums">
+								−{formatPrice(promo().amount, props.order.currency)}
+							</span>
+						</p>
+					)}
+				</Show>
+				<Show when={discount().lost}>
+					{(lost) => (
+						<p
+							role="status"
+							class="mt-4 rounded-xl bg-warning px-3 py-2 text-sm text-warning-foreground"
+						>
+							{lost()} If you save, the order loses it, and it can’t be added
+							back.
+						</p>
+					)}
 				</Show>
 				<p class="mt-4 flex justify-between border-t border-petal-100 pt-4 font-semibold">
 					<span>New total</span>

@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/solid-start";
+import { getRequestIP } from "@tanstack/solid-start/server";
 import {
 	attachMessages,
 	type BouquetMessageErrors,
@@ -75,6 +76,7 @@ import { getPaymentAccount, listPaymentAccounts } from "./payments-repo";
 import { listLiveSales } from "./sales-repo";
 import { getShopStatus } from "./shop-status-repo";
 import { deleteUpload, saveImage, UploadError } from "./uploads";
+import { codesLocked, recordCodeMiss, TOO_MANY_CODES } from "./voucher-guesses";
 import { checkVoucherCode } from "./vouchers-repo";
 
 export type PlaceOrderResult =
@@ -173,6 +175,8 @@ export const lookUpVoucher = createServerFn({ method: "POST" })
 	})
 	.handler(async ({ data }): Promise<VoucherLookup> => {
 		if (!data.code) return { ok: false, message: "Enter a voucher code." };
+		const visitor = getRequestIP({ xForwardedFor: true }) ?? "unknown";
+		if (codesLocked(visitor)) return { ok: false, message: TOO_MANY_CODES };
 		const customer = await getSessionUser();
 		const who = {
 			email: data.email,
@@ -197,8 +201,10 @@ export const lookUpVoucher = createServerFn({ method: "POST" })
 				lines: priced.lines,
 				method,
 			});
-			if (!voucher)
+			if (!voucher) {
+				recordCodeMiss(visitor, data.code);
 				return { ok: false, message: check.ok ? "" : check.message };
+			}
 			label = voucherLabel(voucher);
 			quotes[method ?? "none"] = check;
 		}
@@ -327,6 +333,13 @@ export const placeOrder = createServerFn({ method: "POST" })
 		// shopper to find out it wasn't taken off.
 		let voucher: ReturnType<typeof appliedVoucher> | undefined;
 		if (data.voucherCode) {
+			const visitor = getRequestIP({ xForwardedFor: true }) ?? "unknown";
+			if (codesLocked(visitor))
+				return {
+					ok: false,
+					message: TOO_MANY_CODES,
+					fieldErrors: { voucherCode: TOO_MANY_CODES },
+				};
 			const customer = await getSessionUser();
 			const { voucher: found, check } = checkVoucherCode(data.voucherCode, {
 				who: {
@@ -337,6 +350,7 @@ export const placeOrder = createServerFn({ method: "POST" })
 				lines: priced.lines,
 				method,
 			});
+			if (!found) recordCodeMiss(visitor, data.voucherCode);
 			if (!found || !check.ok) {
 				const problem = check.ok ? "It can’t be used." : check.message;
 				return {

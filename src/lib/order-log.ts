@@ -57,6 +57,7 @@ export const ORDER_LOG_FIELDS = {
 	reference_number: "Reference no.",
 	amount_paid: "Paid so far",
 	total: "Total",
+	discount: "Discount",
 	items: "Bouquets",
 	test: "Test order",
 	wrapper: "Wrapper",
@@ -122,6 +123,12 @@ function snapshot(order: Order): [OrderLogField, string][] {
 		["reference_number", order.payment.referenceNumber ?? ""],
 		["amount_paid", money(order, order.payment.amountPaid)],
 		["total", money(order, order.total)],
+		[
+			"discount",
+			order.promo
+				? `${order.promo.name} −${money(order, order.promo.amount)}`
+				: "",
+		],
 		["items", String(order.itemCount)],
 		[
 			"rider",

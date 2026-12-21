@@ -10,9 +10,10 @@ import {
 	AlertDialogTitle,
 } from "~/components/ui/alert-dialog";
 import { lineKey } from "~/lib/bouquet-messages";
-import type { PricedLine } from "~/lib/pricing";
+import { type PricedLine, roundMoney } from "~/lib/pricing";
 import { formatPrice, lineName } from "~/lib/product";
 import { cn } from "~/lib/utils";
+import { discountAfterEdit } from "~/lib/voucher";
 import { cancelBouquetFn, cancelOrderFn } from "~/server/admin/orders";
 import { CANCEL_REASON_MAX, type Order } from "~/types/order";
 
@@ -22,7 +23,17 @@ import { CANCEL_REASON_MAX, type Order } from "~/types/order";
  * the photo is staff-only.
  */
 export function CancelOrderButton(props: {
-	order: Pick<Order, "id" | "number" | "total" | "currency" | "itemCount">;
+	order: Pick<
+		Order,
+		| "id"
+		| "number"
+		| "total"
+		| "currency"
+		| "itemCount"
+		| "lines"
+		| "promo"
+		| "deliveryFee"
+	>;
 	/** Cancel just one bouquet of this line, not the whole order. */
 	line?: PricedLine;
 	class?: string;
@@ -38,6 +49,35 @@ export function CancelOrderButton(props: {
 	const [busy, setBusy] = createSignal(false);
 	/** Which bouquet of the line, when it has several. */
 	const [unit, setUnit] = createSignal(0);
+	/**
+	 * The order without one of `line`'s bouquets: its new total, and its
+	 * voucher worked out again (or why it comes off), as the server will.
+	 */
+	const after = (line: PricedLine) => {
+		const lines = props.order.lines.flatMap((candidate) =>
+			lineKey(candidate) !== lineKey(line)
+				? [candidate]
+				: candidate.quantity > 1
+					? [
+							{
+								...candidate,
+								quantity: candidate.quantity - 1,
+								lineTotal: roundMoney(
+									candidate.unitPrice * (candidate.quantity - 1),
+								),
+							},
+						]
+					: [],
+		);
+		const discount = discountAfterEdit(props.order.promo, lines);
+		const subtotal = lines.reduce((sum, l) => sum + l.lineTotal, 0);
+		return {
+			total: roundMoney(
+				subtotal - (discount.promo?.amount ?? 0) + props.order.deliveryFee,
+			),
+			lost: discount.lost,
+		};
+	};
 	let reasonInput: HTMLTextAreaElement | undefined;
 
 	const changeOpen = (next: boolean) => {
@@ -133,12 +173,16 @@ export function CancelOrderButton(props: {
 									{lineName(line())} goes back into stock and the rest of the
 									order carries on. The total becomes{" "}
 									<strong class="font-semibold">
-										{formatPrice(
-											props.order.total - line().unitPrice,
-											props.order.currency,
-										)}
+										{formatPrice(after(line()).total, props.order.currency)}
 									</strong>
 									. This can’t be undone.
+									<Show when={after(line()).lost}>
+										{(lost) => (
+											<span class="mt-2 block rounded-lg bg-warning px-2.5 py-1.5 text-warning-foreground">
+												{lost()} Its use is given back.
+											</span>
+										)}
+									</Show>
 								</>
 							)}
 						</Show>

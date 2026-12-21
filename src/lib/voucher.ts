@@ -147,7 +147,29 @@ export interface VoucherCustomer {
 	usedBefore: number;
 }
 
-interface VoucherLine {
+/**
+ * What a voucher takes off and on what: kept with each order that used it,
+ * so later changes to the voucher (or it ending) don't change the order, and
+ * editing the order works its discount out again by the same rules.
+ */
+export type VoucherTerms = ItemScope &
+	MethodScope &
+	Pick<Voucher, "kind" | "value" | "maxDiscount" | "minSpend" | "minItemPrice">;
+
+export const voucherTerms = (voucher: VoucherTerms): VoucherTerms => ({
+	kind: voucher.kind,
+	value: voucher.value,
+	maxDiscount: voucher.maxDiscount,
+	minSpend: voucher.minSpend,
+	minItemPrice: voucher.minItemPrice,
+	scope: voucher.scope,
+	arrangementTypes: [...voucher.arrangementTypes],
+	products: [...voucher.products],
+	includeCustom: voucher.includeCustom,
+	paymentMethods: [...voucher.paymentMethods],
+});
+
+export interface VoucherLine {
 	productId: string;
 	arrangement?: string;
 	unitPrice: number;
@@ -239,38 +261,81 @@ export function checkVoucher(
 		return fail(
 			`Only when you pay with ${methodsText(voucher.paymentMethods)}.`,
 		);
-	const eligible = eligibleSubtotal(voucher, order.lines);
+	return checkTerms(voucher, order.lines);
+}
+
+/**
+ * The part of the check that goes by the bouquets: what it's on, its price
+ * floor and its min. spend; and so how much it takes off. Also what an
+ * edited order is checked against (`placed`), with the order's own copy.
+ */
+export function checkTerms(
+	terms: VoucherTerms,
+	lines: readonly VoucherLine[],
+	placed = false,
+): VoucherCheck {
+	const fail = (message: string): VoucherCheck => ({ ok: false, message });
+	const what = placed ? "the order" : "your bag";
+	const eligible = eligibleSubtotal(terms, lines);
 	if (eligible <= 0) {
-		if (voucher.minItemPrice > 0)
+		if (terms.minItemPrice > 0)
 			return fail(
-				voucher.scope === "selected"
-					? `Only for the voucher’s items over ${peso(voucher.minItemPrice)} each, and your bag has none.`
-					: `Only for bouquets over ${peso(voucher.minItemPrice)} each, and your bag has none.`,
+				terms.scope === "selected"
+					? `It’s only for the voucher’s items over ${peso(terms.minItemPrice)} each, and ${what} has none.`
+					: `It’s only for bouquets over ${peso(terms.minItemPrice)} each, and ${what} has none.`,
 			);
-		return fail("This voucher isn’t for the items in your bag.");
-	}
-	if (eligible < voucher.minSpend) {
-		const short = roundUp(voucher.minSpend - eligible);
 		return fail(
-			voucher.scope === "selected" || voucher.minItemPrice > 0
-				? `Min. spend ${peso(voucher.minSpend)} on eligible bouquets. Add ${peso(short)} more to use it.`
-				: `Min. spend ${peso(voucher.minSpend)}. Add ${peso(short)} more to use it.`,
+			placed
+				? "It isn’t for any of the bouquets left on the order."
+				: "This voucher isn’t for the items in your bag.",
 		);
 	}
-	return { ok: true, amount: voucherDiscount(voucher, eligible) };
+	if (eligible < terms.minSpend) {
+		const short = roundUp(terms.minSpend - eligible);
+		return fail(
+			terms.scope === "selected" || terms.minItemPrice > 0
+				? `Min. spend ${peso(terms.minSpend)} on eligible bouquets. Add ${peso(short)} more to ${placed ? "keep" : "use"} it.`
+				: `Min. spend ${peso(terms.minSpend)}. Add ${peso(short)} more to ${placed ? "keep" : "use"} it.`,
+		);
+	}
+	return { ok: true, amount: voucherDiscount(terms, eligible) };
+}
+
+/**
+ * An order's discount once its bouquets change (the shopper edits it, or
+ * staff cancel one). A voucher is worked out again by the rules it was
+ * placed with: more eligible bouquets can raise a percent (up to its cap),
+ * and if the order no longer qualifies it comes off, saying why, and its use
+ * is given back. An order promo stays, capped at the bouquets' cost.
+ */
+export function discountAfterEdit(
+	promo: AppliedPromo | undefined,
+	lines: readonly VoucherLine[],
+): { promo?: AppliedPromo; lost?: string } {
+	if (!promo) return {};
+	const subtotal =
+		lines.reduce((sum, line) => sum + Math.round(line.lineTotal * 100), 0) /
+		100;
+	if (promo.code && promo.terms) {
+		const check = checkTerms(promo.terms, lines, true);
+		if (!check.ok) return { lost: `${promo.name} comes off. ${check.message}` };
+		return { promo: { ...promo, amount: check.amount } };
+	}
+	return { promo: { ...promo, amount: Math.min(promo.amount, subtotal) } };
 }
 
 const roundUp = (amount: number) => Math.ceil(amount * 100) / 100;
 
 /** How an order shows the voucher it got: "Voucher BXB5". */
 export const appliedVoucher = (
-	voucher: Pick<Voucher, "id" | "code" | "paymentMethods">,
+	voucher: VoucherTerms & Pick<Voucher, "id" | "code">,
 	amount: number,
 ): AppliedPromo => ({
 	id: voucher.id,
 	name: `Voucher ${voucher.code}`,
 	code: voucher.code,
 	amount,
+	terms: voucherTerms(voucher),
 	...(voucher.paymentMethods.length
 		? { paymentMethods: [...voucher.paymentMethods] }
 		: {}),

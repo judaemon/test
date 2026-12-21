@@ -18,6 +18,7 @@ let vouchers: typeof import("./vouchers-repo");
 let pricing: typeof import("~/lib/pricing");
 let lib: typeof import("~/lib/voucher");
 let catalog: typeof import("./catalog-repo");
+let logs: typeof import("./order-log-repo");
 let bouquet: { productId: string; variantId: string };
 
 const DETAILS = {
@@ -55,24 +56,52 @@ const INPUT = {
 	enabled: true,
 };
 
-/** Places an order, with the voucher when one is given. */
-function place(email: string, voucher?: { id: string; code: string }) {
+/** Places an order of `quantity` bouquets, with the voucher when one is given. */
+function place(
+	email: string,
+	voucher?: import("~/lib/voucher").Voucher,
+	quantity = 1,
+) {
 	const cart = pricing.priceCart(
-		[{ ...bouquet, quantity: 1 }],
+		[{ ...bouquet, quantity }],
 		catalog.listPublicProducts(),
 	);
+	const check = voucher ? lib.checkTerms(voucher, cart.lines) : undefined;
+	if (check && !check.ok) throw new Error(check.message);
 	return repo.createOrder({
 		id: crypto.randomUUID(),
 		details: { ...DETAILS, email },
 		cart: pricing.withPromo(
 			cart,
-			voucher
-				? lib.appliedVoucher({ ...voucher, paymentMethods: [] }, 100)
+			voucher && check?.ok
+				? lib.appliedVoucher(voucher, check.amount)
 				: undefined,
 		),
 		payment: { method: "gcash", status: "on_hold" },
 	});
 }
+
+/** The shopper changes how many bouquets the order has. */
+function editQuantity(order: import("~/types/order").Order, quantity: number) {
+	const [line] = order.lines;
+	if (!line) throw new Error("no line");
+	return repo.updateCustomerOrder(order.id, {
+		details: order.details,
+		lines: [
+			{
+				...line,
+				quantity,
+				lineTotal: pricing.roundMoney(line.unitPrice * quantity),
+				messages: undefined,
+			},
+		],
+	});
+}
+
+/** What one of the test bouquets costs. */
+const price = () =>
+	pricing.priceCart([{ ...bouquet, quantity: 1 }], catalog.listPublicProducts())
+		.lines[0]?.unitPrice ?? 0;
 
 beforeAll(async () => {
 	expect(process.env.DATABASE_PATH).toContain("oraia-test-");
@@ -82,6 +111,7 @@ beforeAll(async () => {
 	pricing = await import("~/lib/pricing");
 	lib = await import("~/lib/voucher");
 	catalog = await import("./catalog-repo");
+	logs = await import("./order-log-repo");
 	db.getDb();
 	const product = catalog.listPublicProducts()[0];
 	const variant = product?.variants[0];
@@ -112,6 +142,7 @@ describe("vouchers", () => {
 			code: "FIRST50",
 			name: "Voucher FIRST50",
 			amount: 100,
+			terms: { kind: "amount", value: 100 },
 		});
 		expect(order.total).toBe(order.subtotal - 100);
 		expect(vouchers.getVoucher(voucher.id)?.used).toBe(1);
@@ -185,5 +216,125 @@ describe("vouchers", () => {
 		const unused = vouchers.saveVoucher({ ...INPUT, code: "UNUSED1" });
 		vouchers.deleteVoucher(unused.id);
 		expect(vouchers.getVoucher(unused.id)).toBeUndefined();
+	});
+
+	test("a voucher for chosen payment methods keeps the pay page to them", () => {
+		const gcash = vouchers.saveVoucher({
+			...INPUT,
+			code: "GCASHONLY",
+			usageLimit: 0,
+			perCustomerLimit: 0,
+			paymentMethods: ["gcash"],
+		});
+		const order = place("gcash@example.com", gcash);
+		expect(order.promo?.paymentMethods).toEqual(["gcash"]);
+	});
+});
+
+describe("editing an order with a voucher", () => {
+	test("a percent is worked out again: more bouquets, more off, up to its cap", () => {
+		const unit = price();
+		const tenPct = vouchers.saveVoucher({
+			...INPUT,
+			code: "TENPCT",
+			kind: "percent",
+			value: 10,
+			maxDiscount: Math.ceil(unit * 0.25),
+			usageLimit: 0,
+			perCustomerLimit: 0,
+		});
+		const order = place("grow@example.com", tenPct, 1);
+		expect(order.promo?.amount).toBe(Math.ceil(unit / 10));
+		const two = editQuantity(order, 2);
+		expect(two.promo?.amount).toBe(Math.ceil((unit * 2) / 10));
+		expect(two.total).toBe(two.subtotal - (two.promo?.amount ?? 0));
+		// Five bouquets would be 50%: the cap stops it at a quarter of one.
+		const five = editQuantity(two, 5);
+		expect(five.promo?.amount).toBe(Math.ceil(unit * 0.25));
+	});
+
+	test("it keeps the rules it was placed with, whatever happens to the voucher", () => {
+		const unit = price();
+		const v = vouchers.saveVoucher({
+			...INPUT,
+			code: "KEEPRULES",
+			kind: "percent",
+			value: 10,
+			usageLimit: 1,
+			perCustomerLimit: 0,
+		});
+		const order = place("rules@example.com", v, 1);
+		// The owner changes it to 50%, ends it and switches it off: the order
+		// is still worked out at 10%, and its limit (now reached) doesn't matter.
+		vouchers.saveVoucher(
+			{ ...v, value: 50, endsOn: "2026-01-01", enabled: false },
+			v.id,
+		);
+		const edited = editQuantity(order, 2);
+		expect(edited.promo?.amount).toBe(Math.ceil((unit * 2) / 10));
+		expect(edited.promo?.code).toBe("KEEPRULES");
+	});
+
+	test("below its min. spend it comes off, and its use is given back", () => {
+		const unit = price();
+		const v = vouchers.saveVoucher({
+			...INPUT,
+			code: "MINSPEND",
+			minSpend: unit * 2,
+			usageLimit: 1,
+		});
+		const order = place("drop@example.com", v, 2);
+		expect(order.promo?.amount).toBe(100);
+		expect(vouchers.getVoucher(v.id)?.used).toBe(1);
+		const edited = editQuantity(order, 1);
+		expect(edited.promo).toBeUndefined();
+		expect(edited.total).toBe(edited.subtotal);
+		// Given back: someone else can now take the only use.
+		expect(vouchers.getVoucher(v.id)?.used).toBe(0);
+		expect(place("next@example.com", v, 2).promo?.code).toBe("MINSPEND");
+		// Adding bouquets back doesn't bring it back: it was given up.
+		expect(editQuantity(edited, 2).promo).toBeUndefined();
+	});
+
+	test("the order log says the discount changed", () => {
+		const unit = price();
+		const v = vouchers.saveVoucher({
+			...INPUT,
+			code: "LOGGED",
+			minSpend: unit * 2,
+			usageLimit: 0,
+		});
+		const order = place("log@example.com", v, 2);
+		editQuantity(order, 1);
+		const log = logs.listOrderLog({ orderId: order.id }).entries;
+		expect(
+			log.some(
+				(entry) =>
+					entry.field === "discount" &&
+					entry.from?.startsWith("Voucher LOGGED") &&
+					!entry.to,
+			),
+		).toBe(true);
+	});
+
+	test("staff cancelling a bouquet works the voucher out again too", () => {
+		const unit = price();
+		const v = vouchers.saveVoucher({
+			...INPUT,
+			code: "CANCELONE",
+			minSpend: unit * 2,
+			usageLimit: 0,
+		});
+		const order = place("cancel@example.com", v, 2);
+		const [line] = order.lines;
+		if (!line) throw new Error("no line");
+		const after = repo.cancelBouquet(order.id, {
+			lineKey: `${line.productId}::${line.variantId}`,
+			unit: 0,
+			reason: "Out of roses",
+			cancelledBy: "Test",
+		});
+		expect(after.promo).toBeUndefined();
+		expect(after.total).toBe(unit);
 	});
 });

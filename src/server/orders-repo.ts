@@ -22,6 +22,7 @@ import {
 import type { PricedCart, PricedLine } from "~/lib/pricing";
 import { cardSlot, planCardMoves } from "~/lib/print-cards";
 import { formatPrice, lineName } from "~/lib/product";
+import { discountAfterEdit } from "~/lib/voucher";
 import {
 	type BoardStage,
 	type CancelledBouquet,
@@ -240,6 +241,31 @@ export interface NewOrder {
 }
 
 /**
+ * What an order keeps of its promo or voucher (the amount is its own column).
+ * The payment methods it needs keep the pay page to them; a voucher's rules
+ * let edits work its discount out again.
+ */
+function promoJson(promo: AppliedPromo | undefined) {
+	if (!promo) return null;
+	const { amount: _amount, ...kept } = promo;
+	return JSON.stringify(kept);
+}
+
+/**
+ * The order's discount once its bouquets are `lines`, written with them:
+ * a voucher worked out again by its own rules, or taken off (its use given
+ * back) when the order no longer qualifies.
+ */
+function rediscount(order: Order, lines: readonly PricedLine[]) {
+	const { promo } = discountAfterEdit(order.promo, lines);
+	return {
+		promo: promoJson(promo),
+		promoDiscount: promo ? toCents(promo.amount) : 0,
+		voucherId: promo?.code ? promo.id : null,
+	};
+}
+
+/**
  * Inserts the order, checking each bouquet style is still available and
  * taking custom bouquets' flowers and wrappers out of stock, atomically.
  */
@@ -358,13 +384,7 @@ export function createOrder(
 					? null
 					: toCents(order.payment.amountPaid),
 			paymentNotice: order.payment.notice ?? null,
-			promo: order.cart.promo
-				? JSON.stringify({
-						id: order.cart.promo.id,
-						name: order.cart.promo.name,
-						...(order.cart.promo.code ? { code: order.cart.promo.code } : {}),
-					})
-				: null,
+			promo: promoJson(order.cart.promo),
 			promoDiscount: order.cart.promo ? toCents(order.cart.promo.amount) : 0,
 			voucherId: voucher?.id ?? null,
 		});
@@ -751,13 +771,14 @@ export function updateCustomerOrder(
 			`UPDATE orders SET email = $email, recipient_name = $fullName, first_name = $firstName,
 			   last_name = $lastName, full_name = $fullName, company = $company,
 			   serial_number = $serialNumber, class_name = $className, lines = $lines,
-			   subtotal_cents = $subtotal,
-			   promo_discount_cents = MIN(promo_discount_cents, $subtotal),
-			   total_cents = $subtotal - MIN(promo_discount_cents, $subtotal) + delivery_fee_cents,
+			   subtotal_cents = $subtotal, promo = $promo, promo_discount_cents = $promoDiscount,
+			   voucher_id = $voucherId,
+			   total_cents = $subtotal - $promoDiscount + delivery_fee_cents,
 			   customer_edited_at = $now
 			 WHERE id = $id`,
 		).run({
 			id,
+			...rediscount(order, lines),
 			email: update.details.email,
 			firstName: update.details.firstName,
 			lastName: update.details.lastName,
@@ -858,12 +879,13 @@ export function cancelBouquet(
 			};
 			db.query(
 				`UPDATE orders SET lines = $lines, subtotal_cents = $subtotal,
-			   promo_discount_cents = MIN(promo_discount_cents, $subtotal),
-			   total_cents = $subtotal - MIN(promo_discount_cents, $subtotal) + delivery_fee_cents,
+			   promo = $promo, promo_discount_cents = $promoDiscount, voucher_id = $voucherId,
+			   total_cents = $subtotal - $promoDiscount + delivery_fee_cents,
 			   cancelled_bouquets = $cancelled
 			 WHERE id = $id`,
 			).run({
 				id,
+				...rediscount(order, lines),
 				lines: JSON.stringify(lines),
 				subtotal,
 				cancelled: JSON.stringify([...order.cancelledBouquets, cancelled]),

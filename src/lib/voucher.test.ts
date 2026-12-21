@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+	appliedVoucher,
 	betterDiscount,
 	checkVoucher,
+	discountAfterEdit,
 	normalizeVoucherCode,
 	type Voucher,
 	voucherDiscount,
@@ -122,7 +124,7 @@ describe("the owner's examples", () => {
 		});
 		expect(check(bxb5, [line(500, 3)])).toEqual({
 			ok: false,
-			message: "Only for bouquets over ₱500 each, and your bag has none.",
+			message: "It’s only for bouquets over ₱500 each, and your bag has none.",
 		});
 		expect(check(bxb5, [line(1200)], { used: 50 })).toEqual({
 			ok: false,
@@ -182,5 +184,57 @@ describe("one discount per order", () => {
 		expect(betterDiscount({ ...promo, amount: 20 }, voucher)).toBe(voucher);
 		expect(betterDiscount({ ...promo, amount: 60 }, voucher)?.id).toBe("p");
 		expect(betterDiscount(undefined, voucher)).toBe(voucher);
+	});
+});
+
+describe("after an order is edited", () => {
+	const placed = (voucher: Partial<Voucher>, lines = [line(1000)]) => {
+		const full = { ...base, ...voucher };
+		const check = checkVoucher(full, { used: 0, lines, method: null }, TODAY);
+		if (!check.ok) throw new Error(check.message);
+		return appliedVoucher(full, check.amount);
+	};
+
+	test("a percent follows the eligible bouquets, up to its cap", () => {
+		const promo = placed({ maxDiscount: 120 });
+		expect(promo.amount).toBe(50);
+		expect(discountAfterEdit(promo, [line(1000, 2)]).promo?.amount).toBe(100);
+		expect(discountAfterEdit(promo, [line(1000, 5)]).promo?.amount).toBe(120);
+	});
+
+	test("BXB5 comes off when only ₱500-and-below bouquets are left", () => {
+		const promo = placed({ minItemPrice: 500 }, [line(500), line(1200)]);
+		expect(promo.amount).toBe(60);
+		expect(discountAfterEdit(promo, [line(500), line(450)])).toEqual({
+			lost: "Voucher BXB5 comes off. It’s only for bouquets over ₱500 each, and the order has none.",
+		});
+	});
+
+	test("below the min. spend it comes off and says how much would keep it", () => {
+		const promo = placed({ kind: "amount", value: 100, minSpend: 1500 }, [
+			line(1600),
+		]);
+		expect(discountAfterEdit(promo, [line(1000)]).lost).toBe(
+			"Voucher BXB5 comes off. Min. spend ₱1,500. Add ₱500 more to keep it.",
+		);
+	});
+
+	test("its own rules, not the voucher as it is now", () => {
+		const promo = placed({});
+		// The owner later turns BXB5 into 50% off and switches it off: the
+		// order's copy is untouched.
+		expect(promo.terms?.value).toBe(5);
+		expect(discountAfterEdit(promo, [line(2000)]).promo?.amount).toBe(100);
+	});
+
+	test("a peso voucher never takes off more than what's left", () => {
+		const promo = placed({ kind: "amount", value: 300 });
+		expect(discountAfterEdit(promo, [line(200)]).promo?.amount).toBe(200);
+	});
+
+	test("an order promo (not a voucher) stays, capped at the bouquets", () => {
+		const promo = { id: "p", name: "10th Flower Promo", amount: 500 };
+		expect(discountAfterEdit(promo, [line(300)]).promo?.amount).toBe(300);
+		expect(discountAfterEdit(undefined, [line(300)])).toEqual({});
 	});
 });
