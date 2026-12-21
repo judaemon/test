@@ -1,4 +1,5 @@
 import { hasContent, lineKey, orderCards } from "~/lib/bouquet-messages";
+import { CIVILIAN } from "~/lib/cadets";
 import type { CheckoutDetails } from "~/lib/checkout";
 import { CUSTOM_PRODUCT_ID } from "~/lib/custom-bouquet";
 import { keepFlorists, withFlorist } from "~/lib/florists";
@@ -582,6 +583,25 @@ export function findOrders(query: string): Order[] {
 }
 
 /** Everything a customer has ordered while signed in, newest first. */
+/**
+ * A cash collector's list: one company's cash orders in one event, oldest
+ * first. Civilians have no company, so they never show up.
+ */
+export function listCompanyCashOrders(
+	eventId: string,
+	company: string,
+): Order[] {
+	const rows = getDb()
+		.query(
+			`SELECT * FROM orders
+			  WHERE event_id = $eventId AND company = $company
+			    AND class_name != $civilian AND payment_method = 'cash'
+			  ORDER BY created_at`,
+		)
+		.all({ eventId, company, civilian: CIVILIAN }) as OrderRow[];
+	return toOrders(rows);
+}
+
 export function listCustomerOrders(customerId: string): Order[] {
 	const rows = getDb()
 		.query(

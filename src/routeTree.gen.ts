@@ -29,6 +29,8 @@ import { Route as AdminLoginRouteImport } from './routes/admin/login'
 import { Route as AdminPrinterRouteImport } from './routes/admin/printer'
 import { Route as AssetsSplatRouteImport } from './routes/assets/$'
 import { Route as BTokenRouteImport } from './routes/b.$token'
+import { Route as CollectIndexRouteImport } from './routes/collect/index'
+import { Route as CollectSignInRouteImport } from './routes/collect/sign-in'
 import { Route as FloristTokenRouteImport } from './routes/florist.$token'
 import { Route as OrderOrderIdRouteImport } from './routes/order/$orderId'
 import { Route as PayOrderNumberRouteImport } from './routes/pay.$orderNumber'
@@ -36,6 +38,7 @@ import { Route as ProductsProductIdRouteImport } from './routes/products/$produc
 import { Route as UploadsSplatRouteImport } from './routes/uploads/$'
 import { Route as AdminDashboardIndexRouteImport } from './routes/admin/_dashboard/index'
 import { Route as AdminDashboardCardsRouteImport } from './routes/admin/_dashboard/cards'
+import { Route as AdminDashboardCollectorsRouteImport } from './routes/admin/_dashboard/collectors'
 import { Route as AdminDashboardCustomRouteImport } from './routes/admin/_dashboard/custom'
 import { Route as AdminDashboardDeliveryDatesRouteImport } from './routes/admin/_dashboard/delivery-dates'
 import { Route as AdminDashboardInterestedRouteImport } from './routes/admin/_dashboard/interested'
@@ -203,6 +206,16 @@ const BTokenRoute = BTokenRouteImport.update({
   path: '/b/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CollectIndexRoute = CollectIndexRouteImport.update({
+  id: '/collect/',
+  path: '/collect/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CollectSignInRoute = CollectSignInRouteImport.update({
+  id: '/collect/sign-in',
+  path: '/collect/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FloristTokenRoute = FloristTokenRouteImport.update({
   id: '/florist/$token',
   path: '/florist/$token',
@@ -238,6 +251,12 @@ const AdminDashboardCardsRoute = AdminDashboardCardsRouteImport.update({
   path: '/cards',
   getParentRoute: () => AdminDashboardRoute,
 } as any)
+const AdminDashboardCollectorsRoute =
+  AdminDashboardCollectorsRouteImport.update({
+    id: '/collectors',
+    path: '/collectors',
+    getParentRoute: () => AdminDashboardRoute,
+  } as any)
 const AdminDashboardCustomRoute = AdminDashboardCustomRouteImport.update({
   id: '/custom',
   path: '/custom',
@@ -637,13 +656,16 @@ export interface FileRoutesByFullPath {
   '/admin/printer': typeof AdminPrinterRoute
   '/assets/$': typeof AssetsSplatRoute
   '/b/$token': typeof BTokenRoute
+  '/collect/sign-in': typeof CollectSignInRoute
   '/florist/$token': typeof FloristTokenRoute
   '/order/$orderId': typeof OrderOrderIdRoute
   '/pay/$orderNumber': typeof PayOrderNumberRoute
   '/products/$productId': typeof ProductsProductIdRoute
   '/uploads/$': typeof UploadsSplatRoute
   '/account/': typeof AccountIndexRoute
+  '/collect/': typeof CollectIndexRoute
   '/admin/cards': typeof AdminDashboardCardsRoute
+  '/admin/collectors': typeof AdminDashboardCollectorsRoute
   '/admin/custom': typeof AdminDashboardCustomRoute
   '/admin/delivery-dates': typeof AdminDashboardDeliveryDatesRoute
   '/admin/interested': typeof AdminDashboardInterestedRoute
@@ -730,13 +752,16 @@ export interface FileRoutesByTo {
   '/admin/printer': typeof AdminPrinterRoute
   '/assets/$': typeof AssetsSplatRoute
   '/b/$token': typeof BTokenRoute
+  '/collect/sign-in': typeof CollectSignInRoute
   '/florist/$token': typeof FloristTokenRoute
   '/order/$orderId': typeof OrderOrderIdRoute
   '/pay/$orderNumber': typeof PayOrderNumberRoute
   '/products/$productId': typeof ProductsProductIdRoute
   '/uploads/$': typeof UploadsSplatRoute
   '/account': typeof AccountIndexRoute
+  '/collect': typeof CollectIndexRoute
   '/admin/cards': typeof AdminDashboardCardsRoute
+  '/admin/collectors': typeof AdminDashboardCollectorsRoute
   '/admin/custom': typeof AdminDashboardCustomRoute
   '/admin/delivery-dates': typeof AdminDashboardDeliveryDatesRoute
   '/admin/interested': typeof AdminDashboardInterestedRoute
@@ -825,13 +850,16 @@ export interface FileRoutesById {
   '/admin/printer': typeof AdminPrinterRoute
   '/assets/$': typeof AssetsSplatRoute
   '/b/$token': typeof BTokenRoute
+  '/collect/sign-in': typeof CollectSignInRoute
   '/florist/$token': typeof FloristTokenRoute
   '/order/$orderId': typeof OrderOrderIdRoute
   '/pay/$orderNumber': typeof PayOrderNumberRoute
   '/products/$productId': typeof ProductsProductIdRoute
   '/uploads/$': typeof UploadsSplatRoute
   '/account/': typeof AccountIndexRoute
+  '/collect/': typeof CollectIndexRoute
   '/admin/_dashboard/cards': typeof AdminDashboardCardsRoute
+  '/admin/_dashboard/collectors': typeof AdminDashboardCollectorsRoute
   '/admin/_dashboard/custom': typeof AdminDashboardCustomRoute
   '/admin/_dashboard/delivery-dates': typeof AdminDashboardDeliveryDatesRoute
   '/admin/_dashboard/interested': typeof AdminDashboardInterestedRoute
@@ -922,13 +950,16 @@ export interface FileRouteTypes {
     | '/admin/printer'
     | '/assets/$'
     | '/b/$token'
+    | '/collect/sign-in'
     | '/florist/$token'
     | '/order/$orderId'
     | '/pay/$orderNumber'
     | '/products/$productId'
     | '/uploads/$'
     | '/account/'
+    | '/collect/'
     | '/admin/cards'
+    | '/admin/collectors'
     | '/admin/custom'
     | '/admin/delivery-dates'
     | '/admin/interested'
@@ -1015,13 +1046,16 @@ export interface FileRouteTypes {
     | '/admin/printer'
     | '/assets/$'
     | '/b/$token'
+    | '/collect/sign-in'
     | '/florist/$token'
     | '/order/$orderId'
     | '/pay/$orderNumber'
     | '/products/$productId'
     | '/uploads/$'
     | '/account'
+    | '/collect'
     | '/admin/cards'
+    | '/admin/collectors'
     | '/admin/custom'
     | '/admin/delivery-dates'
     | '/admin/interested'
@@ -1109,13 +1143,16 @@ export interface FileRouteTypes {
     | '/admin/printer'
     | '/assets/$'
     | '/b/$token'
+    | '/collect/sign-in'
     | '/florist/$token'
     | '/order/$orderId'
     | '/pay/$orderNumber'
     | '/products/$productId'
     | '/uploads/$'
     | '/account/'
+    | '/collect/'
     | '/admin/_dashboard/cards'
+    | '/admin/_dashboard/collectors'
     | '/admin/_dashboard/custom'
     | '/admin/_dashboard/delivery-dates'
     | '/admin/_dashboard/interested'
@@ -1202,11 +1239,13 @@ export interface RootRouteChildren {
   AdminPrinterRoute: typeof AdminPrinterRoute
   AssetsSplatRoute: typeof AssetsSplatRoute
   BTokenRoute: typeof BTokenRoute
+  CollectSignInRoute: typeof CollectSignInRoute
   FloristTokenRoute: typeof FloristTokenRoute
   OrderOrderIdRoute: typeof OrderOrderIdRoute
   PayOrderNumberRoute: typeof PayOrderNumberRoute
   ProductsProductIdRoute: typeof ProductsProductIdRoute
   UploadsSplatRoute: typeof UploadsSplatRoute
+  CollectIndexRoute: typeof CollectIndexRoute
   AdminCardOrderIdRoute: typeof AdminCardOrderIdRoute
   ApiAdminDataExportRoute: typeof ApiAdminDataExportRoute
   ApiAdminDataImportRoute: typeof ApiAdminDataImportRoute
@@ -1361,6 +1400,20 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof BTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/collect/': {
+      id: '/collect/'
+      path: '/collect'
+      fullPath: '/collect/'
+      preLoaderRoute: typeof CollectIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/collect/sign-in': {
+      id: '/collect/sign-in'
+      path: '/collect/sign-in'
+      fullPath: '/collect/sign-in'
+      preLoaderRoute: typeof CollectSignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/florist/$token': {
       id: '/florist/$token'
       path: '/florist/$token'
@@ -1408,6 +1461,13 @@ declare module '@tanstack/solid-router' {
       path: '/cards'
       fullPath: '/admin/cards'
       preLoaderRoute: typeof AdminDashboardCardsRouteImport
+      parentRoute: typeof AdminDashboardRoute
+    }
+    '/admin/_dashboard/collectors': {
+      id: '/admin/_dashboard/collectors'
+      path: '/collectors'
+      fullPath: '/admin/collectors'
+      preLoaderRoute: typeof AdminDashboardCollectorsRouteImport
       parentRoute: typeof AdminDashboardRoute
     }
     '/admin/_dashboard/custom': {
@@ -1923,6 +1983,7 @@ const AdminDashboardReportsRouteWithChildren =
 
 interface AdminDashboardRouteChildren {
   AdminDashboardCardsRoute: typeof AdminDashboardCardsRoute
+  AdminDashboardCollectorsRoute: typeof AdminDashboardCollectorsRoute
   AdminDashboardCustomRoute: typeof AdminDashboardCustomRoute
   AdminDashboardDeliveryDatesRoute: typeof AdminDashboardDeliveryDatesRoute
   AdminDashboardInterestedRoute: typeof AdminDashboardInterestedRoute
@@ -1975,6 +2036,7 @@ interface AdminDashboardRouteChildren {
 
 const AdminDashboardRouteChildren: AdminDashboardRouteChildren = {
   AdminDashboardCardsRoute: AdminDashboardCardsRoute,
+  AdminDashboardCollectorsRoute: AdminDashboardCollectorsRoute,
   AdminDashboardCustomRoute: AdminDashboardCustomRoute,
   AdminDashboardDeliveryDatesRoute: AdminDashboardDeliveryDatesRoute,
   AdminDashboardInterestedRoute: AdminDashboardInterestedRoute,
@@ -2054,11 +2116,13 @@ const rootRouteChildren: RootRouteChildren = {
   AdminPrinterRoute: AdminPrinterRoute,
   AssetsSplatRoute: AssetsSplatRoute,
   BTokenRoute: BTokenRoute,
+  CollectSignInRoute: CollectSignInRoute,
   FloristTokenRoute: FloristTokenRoute,
   OrderOrderIdRoute: OrderOrderIdRoute,
   PayOrderNumberRoute: PayOrderNumberRoute,
   ProductsProductIdRoute: ProductsProductIdRoute,
   UploadsSplatRoute: UploadsSplatRoute,
+  CollectIndexRoute: CollectIndexRoute,
   AdminCardOrderIdRoute: AdminCardOrderIdRoute,
   ApiAdminDataExportRoute: ApiAdminDataExportRoute,
   ApiAdminDataImportRoute: ApiAdminDataImportRoute,

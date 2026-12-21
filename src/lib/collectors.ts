@@ -1,0 +1,69 @@
+import { COMPANIES } from "~/lib/cadets";
+
+/**
+ * Cash collectors: the company S4/R4 who take cash for their company's
+ * orders in one event. They sign in at /collect with an account name the
+ * admin makes up (e.g. "alfasupshop2030"), not an email, and can only see
+ * and mark their own company's cash orders for that event.
+ */
+
+/** better-auth's `role` for them: not staff, not a customer. */
+export const COLLECTOR_AUTH_ROLE = "collector";
+
+export const COLLECTOR_NAME_MAX = 60;
+export const ACCOUNT_NAME_MIN = 3;
+export const ACCOUNT_NAME_MAX = 40;
+export const COLLECTOR_PASSWORD_MIN = 10;
+
+/** Account names are typed on a phone: no spaces, any case. */
+export const normalizeAccountName = (value: string) =>
+	value.trim().toLowerCase();
+
+export function accountNameProblem(value: string): string | undefined {
+	const name = normalizeAccountName(value);
+	if (name.length < ACCOUNT_NAME_MIN)
+		return `Use at least ${ACCOUNT_NAME_MIN} characters.`;
+	if (name.length > ACCOUNT_NAME_MAX)
+		return `Keep it under ${ACCOUNT_NAME_MAX} characters.`;
+	if (!/^[a-z0-9][a-z0-9._-]*$/.test(name))
+		return "Use letters and numbers only (dots, dashes and underscores are fine), with no spaces.";
+	return undefined;
+}
+
+/**
+ * The sign-in system needs an email, so each account name gets one on a
+ * domain that can never receive mail. Nobody sees or types it.
+ */
+export const collectorEmail = (accountName: string) =>
+	`${normalizeAccountName(accountName)}@collectors.oraia.invalid`;
+
+export const isCompanyName = (value: string) =>
+	COMPANIES.some((company) => company.name === value);
+
+/** One order on a collector's list. */
+export interface CollectOrder {
+	id: string;
+	number: string;
+	name: string;
+	className: string;
+	serialNumber: string;
+	total: number;
+	currency: string;
+	/** The cash is in: the payment is marked paid or verified. */
+	received: boolean;
+	/** Who marked it, and when; unset until it's marked. */
+	receivedBy?: string;
+	receivedAt?: string;
+	/** Cancelled after the cash came in: it's owed back. */
+	cancelled: boolean;
+	/** The shop has started on it, so only the admin can undo the payment. */
+	locked: boolean;
+	createdAt: string;
+}
+
+export interface CollectorPage {
+	collector: { name: string; accountName: string; company: string };
+	/** Null when the admin removed the event the account was for. */
+	event: { id: string; name: string } | null;
+	orders: CollectOrder[];
+}

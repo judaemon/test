@@ -10,6 +10,7 @@ export const LOG_AREAS = {
 	events: "Events",
 	staff: "Staff",
 	roles: "Roles",
+	collectors: "Cash collectors",
 } as const;
 export type LogArea = keyof typeof LOG_AREAS;
 /** Areas kept in `activity_log`; orders have their own log. */
@@ -33,6 +34,7 @@ export const ACTIVITY_ACTIONS = {
 	link_off: "Turned off the private link",
 	password_reset: "Reset their password",
 	removed: "Removed from staff",
+	collector_removed: "Removed the cash collector",
 } as const;
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
 

@@ -9,12 +9,14 @@ const ACTOR_BADGE = {
 	staff: "bg-petal-100 text-petal-800",
 	customer: "bg-success text-success-foreground",
 	system: "bg-black/5 text-petal-900/70",
+	collector: "bg-warning text-warning-foreground",
 } as const;
 
 const ACTOR_TYPE = {
 	staff: "Staff",
 	customer: "Customer",
 	system: "System",
+	collector: "Cash collector",
 } as const;
 
 const cell = "px-3 py-2.5 align-top";
@@ -25,7 +27,8 @@ function ItemName(props: { entry: LogEntry }): JSX.Element {
 	const id = () => props.entry.itemId;
 	const gone = () =>
 		props.entry.action === "Deleted" ||
-		props.entry.action === "Removed from staff";
+		props.entry.action === "Removed from staff" ||
+		props.entry.action === "Removed the cash collector";
 	return (
 		<Show
 			when={id() && !gone() ? id() : undefined}
@@ -93,6 +96,11 @@ function ItemName(props: { entry: LogEntry }): JSX.Element {
 							params={{ userId: itemId() }}
 							class={itemLink}
 						>
+							{props.entry.itemName}
+						</Link>
+					</Match>
+					<Match when={props.entry.area === "collectors"}>
+						<Link to="/admin/collectors" class={itemLink}>
 							{props.entry.itemName}
 						</Link>
 					</Match>

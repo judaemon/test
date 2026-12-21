@@ -15,7 +15,7 @@ import type { RecipeItem } from "~/types/product";
 
 /** Who made a change to an order, and from which page. */
 export interface OrderActor {
-	type: "staff" | "customer" | "system";
+	type: "staff" | "customer" | "system" | "collector";
 	name: string;
 	/** The account that did it, when signed in. */
 	userId?: string;
@@ -314,6 +314,7 @@ export function formatLogSource(actor: OrderActor) {
 		[/^\/admin\/suppliers/, "Admin · Suppliers list"],
 		[/^\/admin\/?$/, "Admin · Board"],
 		[/^\/admin/, "Admin"],
+		[/^\/collect/, "Cash collector page"],
 		[/^\/checkout/, "Checkout"],
 		[/^\/pay\//, "Pay page"],
 		[/^\/order\/[^/]+\/edit/, "Edit order page"],

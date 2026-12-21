@@ -957,6 +957,25 @@ const MIGRATIONS: (string | ((db: Database) => void))[] = [
 	CREATE INDEX orders_by_voucher ON orders (voucher_id);
 	CREATE INDEX orders_by_email ON orders (lower(email));
 	`,
+	// v70: cash collectors (Admin → Cash collectors): the company S4/R4 who
+	// take cash for one company's orders in one event. Their sign-in is a
+	// better-auth user with role 'collector'; this row is what they may see.
+	`
+	CREATE TABLE collectors (
+		user_id TEXT PRIMARY KEY,
+		-- What they type to sign in, lower case; unique.
+		account_name TEXT NOT NULL,
+		-- Shown in order history when they mark cash, e.g. "Alfa S4/R4".
+		name TEXT NOT NULL,
+		company TEXT NOT NULL,
+		-- Not a foreign key: a removed event leaves the account to reassign.
+		event_id TEXT NOT NULL,
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	);
+	CREATE UNIQUE INDEX collectors_by_account ON collectors (account_name);
+	CREATE INDEX orders_by_event_company ON orders (event_id, company);
+	`,
 ];
 
 declare global {

@@ -110,6 +110,12 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
 				icon: AdminIcons.suppliers,
 				permission: "suppliers.view",
 			},
+			{
+				to: "/admin/collectors",
+				label: "Cash collectors",
+				icon: AdminIcons.payments,
+				permission: "collectors.view",
+			},
 		],
 	},
 	{

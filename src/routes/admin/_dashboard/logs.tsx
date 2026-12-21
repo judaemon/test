@@ -16,6 +16,7 @@ const PAGE_SIZES = [25, 50, 100] as const;
 const ACTOR_TYPES = {
 	staff: { group: "Staff", all: "All staff" },
 	customer: { group: "Customers", all: "All customers" },
+	collector: { group: "Cash collectors", all: "All cash collectors" },
 } as const;
 type ActorType = keyof typeof ACTOR_TYPES;
 const isActorType = (value: unknown): value is ActorType =>

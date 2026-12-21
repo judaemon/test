@@ -15,12 +15,14 @@ const ACTOR_BADGE = {
 	staff: "bg-petal-100 text-petal-800",
 	customer: "bg-success text-success-foreground",
 	system: "bg-black/5 text-petal-900/70",
+	collector: "bg-warning text-warning-foreground",
 } as const;
 
 const ACTOR_TYPE = {
 	staff: "Staff",
 	customer: "Customer",
 	system: "System",
+	collector: "Cash collector",
 } as const;
 
 const cell = "px-3 py-2.5 align-top";

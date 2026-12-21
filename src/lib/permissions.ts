@@ -135,6 +135,17 @@ const GROUPS = [
 				description: "Add, edit and delete suppliers.",
 				needs: ["suppliers.view"],
 			},
+			"collectors.view": {
+				label: "See cash collectors",
+				description:
+					"The company S4/R4 accounts that mark cash received for their company.",
+			},
+			"collectors.manage": {
+				label: "Manage cash collectors",
+				description:
+					"Add and remove their accounts, choose their company and event, and reset their passwords.",
+				needs: ["collectors.view"],
+			},
 		},
 	},
 	{
@@ -331,6 +342,8 @@ export const STARTER_STAFF_PERMISSIONS: Permission[] = ALL_PERMISSIONS.filter(
 			"sales.manage",
 			"staff.view",
 			"staff.manage",
+			"collectors.view",
+			"collectors.manage",
 			"roles.view",
 			"roles.manage",
 			"shop.manage",

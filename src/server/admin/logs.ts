@@ -6,7 +6,7 @@ import { requirePermission } from "../admin-auth";
 import { asRecord, text } from "../validate";
 import { viewedEvent } from "../viewed-event";
 
-const ACTOR_TYPES = ["staff", "customer", "system"] as const;
+const ACTOR_TYPES = ["staff", "customer", "system", "collector"] as const;
 const day = (value: unknown) =>
 	typeof value === "string" && isCalendarDate(value) ? value : undefined;
 
