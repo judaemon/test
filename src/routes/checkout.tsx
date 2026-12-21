@@ -209,6 +209,7 @@ function CheckoutPage() {
 						<CheckoutForm
 							paymentAccounts={config().paymentAccounts}
 							deliveryDates={config().deliveryDates}
+							dedicationCards={config().dedicationCards}
 							name={user()?.isStaff ? undefined : user()?.name}
 							email={user()?.isStaff ? undefined : user()?.email}
 							onPlaced={() => setPlaced(true)}
@@ -225,6 +226,8 @@ function CheckoutForm(props: {
 	paymentAccounts: PaymentAccount[];
 	/** The event's delivery days; one must be picked. None: any day, optional. */
 	deliveryDates: string[];
+	/** Off: no cards here; the order comes with a free note card instead. */
+	dedicationCards: boolean;
 	/** Signed-in shopper's name, used to prefill the name field. */
 	name?: string;
 	/** And their email, for the email field. */
@@ -492,8 +495,13 @@ function CheckoutForm(props: {
 		Record<string, BouquetMessageErrors>
 	>({});
 	const bouquets = createMemo(() => bagBouquets(cart().lines));
-	const messageFor = (key: string) =>
-		parseBouquetMessage(messages[key] ?? EMPTY_MESSAGE);
+	const messageFor = (key: string) => {
+		const message = parseBouquetMessage(messages[key] ?? EMPTY_MESSAGE);
+		// A card saved in the draft before cards went off isn't sent.
+		return props.dedicationCards
+			? message
+			: { ...message, to: "", message: "" };
+	};
 	/** A card is printed only when there's a message for it. */
 	const cardCount = () =>
 		bouquets().filter((bouquet) => hasCard(messageFor(bouquet.key))).length;
@@ -937,11 +945,20 @@ function CheckoutForm(props: {
 				</Section>
 
 				<Section
-					title={bouquets().length > 1 ? "Cards & notes" : "Card & note"}
+					title={
+						props.dedicationCards
+							? bouquets().length > 1
+								? "Cards & notes"
+								: "Card & note"
+							: bouquets().length > 1
+								? "Notes"
+								: "Note"
+					}
 					note="Optional"
 					step={2}
 				>
 					<BouquetMessages
+						cards={props.dedicationCards}
 						bouquets={bouquets()}
 						messages={messages}
 						onChange={updateMessage}
@@ -1201,6 +1218,7 @@ function CheckoutForm(props: {
 									currency={cart().currency}
 									total={orderTotal()}
 									onEdit={editBouquet}
+									cards={props.dedicationCards}
 								/>
 								<ReviewDetails
 									form={formRef}
@@ -1418,6 +1436,7 @@ function ReviewBouquets(props: {
 	currency: string;
 	total: number;
 	onEdit: (key: string) => void;
+	cards: boolean;
 }) {
 	return (
 		<section aria-labelledby="review-bouquets">
@@ -1479,7 +1498,13 @@ function ReviewBouquets(props: {
 										onClick={() => props.onEdit(bouquet.key)}
 										class="-ml-1 mt-0.5 min-h-10 rounded-full px-1 text-sm font-medium text-petal-700 underline-offset-2 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-petal-500"
 									>
-										{empty() ? "Add a card or note" : "Edit card or note"}
+										{props.cards
+											? empty()
+												? "Add a card or note"
+												: "Edit card or note"
+											: empty()
+												? "Add a note"
+												: "Edit note"}
 										<span class="sr-only"> for {lineName(bouquet.line)}</span>
 									</button>
 								</div>

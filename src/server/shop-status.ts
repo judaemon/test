@@ -9,6 +9,7 @@ import {
 	type WishField,
 } from "~/lib/shop-status";
 import { requirePermission } from "./admin-auth";
+import { dedicationCardsOn } from "./dedication-cards-repo";
 import { currentEvent, eventOrderCount } from "./events-repo";
 import {
 	addShopWish,
@@ -35,6 +36,7 @@ export const getShopAdminFn = createServerFn({ method: "GET" }).handler(
 		return {
 			status: getShopStatus(),
 			wishes: listShopWishes(),
+			dedicationCards: dedicationCardsOn(),
 			event: event
 				? {
 						id: event.id,

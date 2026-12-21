@@ -159,3 +159,35 @@ export function orderFor(order: Parameters<typeof orderMessages>[0]) {
 	if (names.length <= 2) return names.join(" & ");
 	return `${names.slice(0, 2).join(", ")} +${names.length - 2}`;
 }
+
+/**
+ * What shoppers are told when the shop has turned dedication cards off at
+ * checkout: they write their own card when they collect the order.
+ */
+export const FREE_NOTE_CARD_NOTICE =
+	"Every order comes with a free note card. Claim it when you get your order and write your own message.";
+
+/**
+ * With dedication cards off, drops cards a shopper sends, keeping their
+ * notes. Cards in `kept` (already on the order before cards went off) stay.
+ */
+export function dropNewCards(
+	lines: PricedLine[],
+	kept: readonly BouquetMessage[] = [],
+): PricedLine[] {
+	const allowed = new Set(kept.filter(hasCard).map(cardKey));
+	return lines.map((line) => {
+		if (!line.messages) return line;
+		const messages = line.messages.map((message) =>
+			!hasCard(message) || allowed.has(cardKey(message))
+				? message
+				: { ...message, to: "", message: "" },
+		);
+		return messages.some(hasContent)
+			? { ...line, messages }
+			: (({ messages: _, ...rest }) => rest)(line);
+	});
+}
+
+const cardKey = (message: BouquetMessage) =>
+	`${message.to}\u0000${message.message}`;

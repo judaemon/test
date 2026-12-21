@@ -3,6 +3,7 @@ import { getRequestIP } from "@tanstack/solid-start/server";
 import {
 	attachMessages,
 	type BouquetMessageErrors,
+	dropNewCards,
 	lineKey,
 } from "~/lib/bouquet-messages";
 import {
@@ -55,6 +56,7 @@ import type { PaymentAccount } from "~/types/payment";
 import { listPublicProducts } from "./catalog-repo";
 import { getCustomSettings } from "./custom-repo";
 import { getSessionUser } from "./customer-auth";
+import { dedicationCardsOn } from "./dedication-cards-repo";
 import { getDeliveryDates } from "./delivery-dates-repo";
 import { shopActor } from "./order-actor";
 import { promoForNextOrder, promoProgress } from "./order-promos-repo";
@@ -111,6 +113,8 @@ export const getCheckoutConfig = createServerFn({ method: "GET" }).handler(
 		paymentAccounts: listPaymentAccounts().filter((account) => account.enabled),
 		/** The event's delivery days still ahead; none means any day, optional. */
 		deliveryDates: upcomingDeliveryDates(getDeliveryDates()),
+		/** Off: no cards at checkout, a free note card at pickup instead. */
+		dedicationCards: dedicationCardsOn(),
 	}),
 );
 
@@ -387,7 +391,10 @@ export const placeOrder = createServerFn({ method: "POST" })
 				bouquetErrors: withMessages.errors,
 			};
 		}
-		cart.lines = withMessages.lines;
+		// With dedication cards off, shoppers get a note card at pickup instead.
+		cart.lines = dedicationCardsOn()
+			? withMessages.lines
+			: dropNewCards(withMessages.lines);
 
 		const id = crypto.randomUUID();
 		let payment: NewOrder["payment"];
@@ -665,7 +672,16 @@ export const updateMyOrder = createServerFn({ method: "POST" })
 		try {
 			updateCustomerOrder(
 				order.id,
-				{ details, lines: withMessages.lines },
+				{
+					details,
+					// With cards off, cards already on the order stay; none are added.
+					lines: dedicationCardsOn()
+						? withMessages.lines
+						: dropNewCards(
+								withMessages.lines,
+								order.lines.flatMap((line) => line.messages ?? []),
+							),
+				},
 				shopActor(viewer, order.details.fullName),
 			);
 			return { ok: true };

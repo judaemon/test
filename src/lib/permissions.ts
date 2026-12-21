@@ -181,8 +181,9 @@ const GROUPS = [
 				description: "How the shop runs now, and the landing page.",
 			},
 			"shop.manage": {
-				label: "Change the landing page",
-				description: "The fully booked message shoppers see.",
+				label: "Change shop settings",
+				description:
+					"The fully booked message shoppers see, and whether checkout offers dedication cards.",
 				needs: ["shop.view"],
 			},
 			"interested.view": {

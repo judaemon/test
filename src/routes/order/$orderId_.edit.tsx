@@ -61,18 +61,20 @@ import { useSales } from "~/lib/use-catalog";
 import { cn } from "~/lib/utils";
 import { discountAfterEdit } from "~/lib/voucher";
 import { getCatalog } from "~/server/catalog";
+import { getDedicationCardsFn } from "~/server/dedication-cards";
 import { confirmOrderEmail, getOrder, updateMyOrder } from "~/server/orders";
 import type { Product } from "~/types/product";
 
 // The address has a private order id; keep it out of search engines.
 export const Route = createFileRoute("/order/$orderId_/edit")({
 	loader: async ({ params }) => {
-		const [order, catalog] = await Promise.all([
+		const [order, catalog, dedicationCards] = await Promise.all([
 			getOrder({ data: params.orderId }),
 			getCatalog(),
+			getDedicationCardsFn(),
 		]);
 		if (!order) throw notFound();
-		return { order, products: catalog.products };
+		return { order, products: catalog.products, dedicationCards };
 	},
 	head: () => ({
 		meta: [
@@ -156,6 +158,7 @@ function EditOrderPage() {
 							<EditForm
 								order={order()}
 								products={data().products}
+								dedicationCards={data().dedicationCards}
 								confirmedEmail={email()}
 							/>
 						)}
@@ -176,6 +179,8 @@ function CheckingEmail() {
 function EditForm(props: {
 	order: NonNullable<Awaited<ReturnType<typeof getOrder>>>;
 	products: Product[];
+	/** Off: only notes; cards already on the order stay as they are. */
+	dedicationCards: boolean;
 	confirmedEmail: string;
 }) {
 	const navigate = useNavigate();
@@ -707,9 +712,16 @@ function EditForm(props: {
 
 			<section class="rounded-3xl border border-petal-100 bg-white p-6">
 				<h2 class="mb-4 font-display type-soft text-xl font-semibold">
-					{bouquets().length > 1 ? "Cards & notes" : "Card & note"}
+					{props.dedicationCards
+						? bouquets().length > 1
+							? "Cards & notes"
+							: "Card & note"
+						: bouquets().length > 1
+							? "Notes"
+							: "Note"}
 				</h2>
 				<BouquetMessages
+					cards={props.dedicationCards}
 					bouquets={bouquets()}
 					messages={messages}
 					onChange={(key, patch) =>

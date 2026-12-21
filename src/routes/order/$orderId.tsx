@@ -14,7 +14,12 @@ import {
 import { FlowerMark, Petal, Sparkle } from "~/components/site/brand";
 import { SiteFooter } from "~/components/site/site-footer";
 import { SiteHeader } from "~/components/site/site-header";
-import { hasCard, hasContent, orderCards } from "~/lib/bouquet-messages";
+import {
+	FREE_NOTE_CARD_NOTICE,
+	hasCard,
+	hasContent,
+	orderCards,
+} from "~/lib/bouquet-messages";
 import { formatDeliveryDate } from "~/lib/checkout";
 import { CONTACT } from "~/lib/contact";
 import {
@@ -30,14 +35,18 @@ import {
 } from "~/lib/payment";
 import { formatPrice, styleLabel } from "~/lib/product";
 import { useSessionUser } from "~/lib/use-catalog";
+import { getDedicationCardsFn } from "~/server/dedication-cards";
 import { getOrder } from "~/server/orders";
 import { isPaymentDue, type OrderPayment } from "~/types/order";
 
 export const Route = createFileRoute("/order/$orderId")({
 	loader: async ({ params }) => {
-		const order = await getOrder({ data: params.orderId });
+		const [order, dedicationCards] = await Promise.all([
+			getOrder({ data: params.orderId }),
+			getDedicationCardsFn(),
+		]);
 		if (!order) throw notFound();
-		return order;
+		return { ...order, dedicationCards };
 	},
 	head: () => ({ meta: [{ title: "Your order · ORAIA" }] }),
 	component: OrderConfirmation,
@@ -280,7 +289,11 @@ function OrderConfirmation() {
 
 					<section class="rounded-3xl bg-petal-100 p-6">
 						<h2 class="font-display type-soft text-lg font-semibold">
-							On the card
+							{!order().dedicationCards &&
+							!details().addDedication &&
+							orderCards(order()).length === 0
+								? "Free note card"
+								: "On the card"}
 						</h2>
 						<Show
 							// Older orders have one card for the whole order.
@@ -288,7 +301,9 @@ function OrderConfirmation() {
 							fallback={
 								<p class="mt-2 text-sm text-petal-900/65">
 									{orderCards(order()).length === 0
-										? "No dedication this time — the flowers will do the talking."
+										? order().dedicationCards
+											? "No dedication this time — the flowers will do the talking."
+											: FREE_NOTE_CARD_NOTICE
 										: orderCards(order()).length === 1
 											? "Your card is shown with its bouquet below."
 											: `Your ${orderCards(order()).length} cards are shown with their bouquets below.`}

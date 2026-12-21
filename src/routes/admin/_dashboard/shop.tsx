@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/solid-router";
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import { needs } from "~/components/admin/access";
 
 import { ShopDataSection } from "~/components/admin/shop-data";
@@ -8,10 +8,14 @@ import {
 	PageHeader,
 	SettingsRow,
 	SettingsSection,
+	Toggle,
+	toastError,
+	toastSuccess,
 } from "~/components/admin/ui";
 import { can } from "~/lib/permissions";
 import type { ShopMode } from "~/lib/shop-status";
 import { cn } from "~/lib/utils";
+import { setDedicationCardsFn } from "~/server/dedication-cards";
 import { getShopAdminFn } from "~/server/shop-status";
 
 export const Route = createFileRoute("/admin/_dashboard/shop")({
@@ -127,6 +131,11 @@ function ShopPage() {
 					</For>
 				</SettingsSection>
 
+				<DedicationCardsSection
+					on={loaded().dedicationCards}
+					canChange={can(context().user, "shop.manage")}
+				/>
+
 				<Show when={canExport()}>
 					<ShopDataSection canImport={can(context().user, "data.import")} />
 				</Show>
@@ -149,5 +158,54 @@ function NowBadge(props: { mode: ShopMode }) {
 			<span aria-hidden="true" class="size-1.5 rounded-full bg-current" />
 			On now
 		</span>
+	);
+}
+
+/**
+ * Whether shoppers write dedication cards at checkout. Off, checkout and
+ * order edits tell them a free note card comes with the order instead.
+ */
+function DedicationCardsSection(props: { on: boolean; canChange: boolean }) {
+	const [on, setOn] = createSignal(props.on);
+	const [saving, setSaving] = createSignal(false);
+	const change = async (next: boolean) => {
+		setSaving(true);
+		setOn(next);
+		try {
+			setOn(await setDedicationCardsFn({ data: { on: next } }));
+			toastSuccess(
+				next
+					? "Shoppers can write dedication cards again."
+					: "Dedication cards are off. Shoppers are told about the free note card.",
+			);
+		} catch (error) {
+			setOn(!next);
+			toastError(error);
+		} finally {
+			setSaving(false);
+		}
+	};
+	return (
+		<SettingsSection
+			title="Checkout"
+			description="Notes for the florist stay either way. Cards already written on orders still print."
+		>
+			<SettingsRow
+				label="Dedication cards"
+				description={
+					on()
+						? "Shoppers can add a free printed dedication card to each bouquet."
+						: "Off: checkout says every order comes with a free note card to claim and write when they get their order."
+				}
+				end
+			>
+				<Toggle
+					label={on() ? "On" : "Off"}
+					checked={on()}
+					onChange={change}
+					disabled={saving() || !props.canChange}
+				/>
+			</SettingsRow>
+		</SettingsSection>
 	);
 }

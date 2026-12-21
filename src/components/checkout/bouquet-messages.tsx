@@ -5,6 +5,7 @@ import {
 	type BouquetMessage,
 	type BouquetMessageErrors,
 	EMPTY_MESSAGE,
+	FREE_NOTE_CARD_NOTICE,
 	hasCard,
 	unitKey,
 } from "~/lib/bouquet-messages";
@@ -58,15 +59,23 @@ export function BouquetMessages(props: {
 	clearError: (key: string, field: keyof BouquetMessage) => void;
 	/** Editing a placed order: take this bouquet off it, card and note too. */
 	onRemove?: (bouquet: BagBouquet) => void;
+	/**
+	 * False when the shop has turned dedication cards off: only notes for the
+	 * florist, and word of the free note card that comes with the order.
+	 */
+	cards?: boolean;
 }) {
 	const many = () => props.bouquets.length > 1;
+	const cards = () => props.cards !== false;
 	return (
 		<div class="flex flex-col gap-4">
-			<p class="text-sm text-petal-900/60">
-				{many()
-					? "Each bouquet can have its own dedication card and a note for the florist. Add only the ones you want — cards are printed and tucked into their bouquet, free."
-					: "Add a dedication card, printed and tucked into the bouquet for free, or a note for the florist."}
-			</p>
+			<Show when={cards()} fallback={<FreeNoteCard />}>
+				<p class="text-sm text-petal-900/60">
+					{many()
+						? "Each bouquet can have its own dedication card and a note for the florist. Add only the ones you want — cards are printed and tucked into their bouquet, free."
+						: "Add a dedication card, printed and tucked into the bouquet for free, or a note for the florist."}
+				</p>
+			</Show>
 			<For each={props.bouquets}>
 				{(bouquet, index) => (
 					<BouquetPanel
@@ -78,6 +87,7 @@ export function BouquetMessages(props: {
 							const before = props.bouquets[index() - 1];
 							return before ? props.messages[before.key] : undefined;
 						})()}
+						cards={cards()}
 						onChange={(patch) => props.onChange(bouquet.key, patch)}
 						errors={props.errors[bouquet.key] ?? {}}
 						clearError={(field) => props.clearError(bouquet.key, field)}
@@ -101,6 +111,7 @@ function BouquetPanel(props: {
 	message: BouquetMessage;
 	/** The bouquet listed just above, to copy its card from. */
 	previous?: BouquetMessage;
+	cards: boolean;
 	onChange: (patch: Partial<BouquetMessage>) => void;
 	errors: BouquetMessageErrors;
 	clearError: (field: keyof BouquetMessage) => void;
@@ -109,16 +120,18 @@ function BouquetPanel(props: {
 	// Open when asked for, and whenever there's something written (or wrong).
 	const [cardAsked, setCardAsked] = createSignal(false);
 	const [noteAsked, setNoteAsked] = createSignal(false);
+	// With cards off, cards already on an order are kept as they are, unshown.
 	const cardOpen = () =>
-		cardAsked() ||
-		!!props.message.to ||
-		!!props.message.message ||
-		!!props.errors.to ||
-		!!props.errors.message;
+		props.cards &&
+		(cardAsked() ||
+			!!props.message.to ||
+			!!props.message.message ||
+			!!props.errors.to ||
+			!!props.errors.message);
 	const noteOpen = () =>
 		noteAsked() || !!props.message.note || !!props.errors.note;
 	const canCopy = () =>
-		!cardOpen() && hasCard(props.previous) && props.number > 1;
+		props.cards && !cardOpen() && hasCard(props.previous) && props.number > 1;
 	let toInput: HTMLInputElement | undefined;
 	let messageInputRef: HTMLTextAreaElement | undefined;
 	let noteInput: HTMLTextAreaElement | undefined;
@@ -301,7 +314,7 @@ function BouquetPanel(props: {
 				</div>
 			</Show>
 
-			<Show when={!cardOpen() || !noteOpen()}>
+			<Show when={(props.cards && !cardOpen()) || !noteOpen()}>
 				<div class="mt-3 flex flex-wrap gap-2">
 					<Show when={canCopy()}>
 						<button
@@ -313,7 +326,7 @@ function BouquetPanel(props: {
 							Same card as bouquet {props.number - 1}
 						</button>
 					</Show>
-					<Show when={!cardOpen()}>
+					<Show when={props.cards && !cardOpen()}>
 						<button type="button" onClick={openCard} class={addButton}>
 							<span aria-hidden="true">+</span>
 							{canCopy() ? "New card" : "Add a dedication card"}
@@ -329,5 +342,25 @@ function BouquetPanel(props: {
 				</div>
 			</Show>
 		</article>
+	);
+}
+
+/** In place of dedication cards, when the shop has turned them off. */
+export function FreeNoteCard(props: { class?: string }) {
+	return (
+		<p
+			class={cn(
+				"flex gap-3 rounded-2xl bg-petal-50 px-4 py-3 text-sm text-petal-900/80",
+				props.class,
+			)}
+		>
+			<span aria-hidden="true" class="text-base leading-5">
+				💌
+			</span>
+			<span>
+				<span class="block font-semibold text-petal-900">Free note card</span>
+				{FREE_NOTE_CARD_NOTICE}
+			</span>
+		</p>
 	);
 }
