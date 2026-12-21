@@ -8,10 +8,12 @@ import {
 	COLLECTOR_NAME_MAX,
 	COLLECTOR_PASSWORD_MIN,
 	collectorEmail,
+	collectorPasswordProblem,
 	isCompanyName,
 	normalizeAccountName,
 } from "~/lib/collectors";
 import { sortEvents } from "~/lib/events";
+import { can } from "~/lib/permissions";
 import { writeActivity } from "../activity-log-repo";
 import { requirePermission } from "../admin-auth";
 import { getAuth } from "../auth";
@@ -27,6 +29,19 @@ import {
 import { getEvent, listEvents } from "../events-repo";
 import { staffActor } from "../order-actor";
 import { asRecord, InputError, text } from "../validate";
+
+/**
+ * Making a collector (or setting their password) lets you sign in as one and
+ * mark payments, so it takes "Check payments" too, not just this page.
+ */
+async function manageCollectors() {
+	const actor = await requirePermission("collectors.manage");
+	if (!can(actor, "orders.payments"))
+		throw new InputError(
+			"Managing cash collectors also needs “Check payments”. Ask an owner.",
+		);
+	return actor;
+}
 
 export interface CollectorSummary extends Collector {
 	/** Null when the event was removed: the account needs a new one. */
@@ -67,6 +82,19 @@ const passwordFrom = (source: Record<string, unknown>, key: string) => {
 	if (password.length > 128) throw new InputError("That password is too long.");
 	return password;
 };
+
+/** Refuses passwords anyone could work out from the account's own details. */
+function checkPassword(
+	password: string,
+	about: { accountName: string; company: string; eventId: string },
+) {
+	const problem = collectorPasswordProblem(password, {
+		accountName: about.accountName,
+		company: about.company,
+		eventName: getEvent(about.eventId)?.name ?? "",
+	});
+	if (problem) throw new InputError(problem);
+}
 
 /** The parts of an account the admin sets on the form. */
 function detailsFrom(source: Record<string, unknown>) {
@@ -114,8 +142,9 @@ export const createCollectorFn = createServerFn({ method: "POST" })
 		};
 	})
 	.handler(async ({ data }) => {
-		const actor = await requirePermission("collectors.manage");
+		const actor = await manageCollectors();
 		checkDetails(data);
+		checkPassword(data.password, data);
 		const auth = await getAuth();
 		let userId: string;
 		try {
@@ -139,13 +168,23 @@ export const createCollectorFn = createServerFn({ method: "POST" })
 					: "Couldn’t add that account. Please try again.",
 			);
 		}
-		insertCollector({
-			userId,
-			accountName: data.accountName,
-			name: data.name,
-			company: data.company,
-			eventId: data.eventId,
-		});
+		try {
+			insertCollector({
+				userId,
+				accountName: data.accountName,
+				name: data.name,
+				company: data.company,
+				eventId: data.eventId,
+			});
+		} catch {
+			// Another admin took the name a moment ago: don't leave a sign-in
+			// behind that no collector row backs.
+			const context = await auth.$context;
+			await context.internalAdapter.deleteUser(userId);
+			throw new InputError(
+				`The account name “${data.accountName}” is taken. Choose another.`,
+			);
+		}
 		writeActivity(
 			"collectors",
 			{ id: userId, name: data.name },
@@ -169,28 +208,34 @@ export const updateCollectorFn = createServerFn({ method: "POST" })
 		};
 	})
 	.handler(async ({ data }) => {
-		const actor = await requirePermission("collectors.manage");
+		const actor = await manageCollectors();
 		const before = getCollector(data.userId);
 		if (!before) throw new InputError("That account was removed. Refresh.");
 		checkDetails(data, data.userId);
 		const auth = await getAuth();
 		const context = await auth.$context;
+		const email = collectorEmail(data.accountName);
 		if (data.accountName !== before.accountName) {
-			const email = collectorEmail(data.accountName);
 			const taken = await context.internalAdapter.findUserByEmail(email);
 			if (taken && taken.user.id !== data.userId)
 				throw new InputError(
 					`The account name “${data.accountName}” is taken. Choose another.`,
 				);
+		}
+		// The row first: its unique account name is the last word if two
+		// admins pick the same name at once. Then the sign-in follows it.
+		try {
+			updateCollector(data.userId, data);
+		} catch {
+			throw new InputError(
+				`The account name “${data.accountName}” is taken. Choose another.`,
+			);
+		}
+		if (data.accountName !== before.accountName || data.name !== before.name)
 			await context.internalAdapter.updateUser(data.userId, {
 				email,
 				name: data.name,
 			});
-		} else if (data.name !== before.name)
-			await context.internalAdapter.updateUser(data.userId, {
-				name: data.name,
-			});
-		updateCollector(data.userId, data);
 
 		const changes: ActivityChange[] = [];
 		const compare = (field: string, from: string, to: string) => {
@@ -221,9 +266,10 @@ export const resetCollectorPasswordFn = createServerFn({ method: "POST" })
 		};
 	})
 	.handler(async ({ data }) => {
-		const actor = await requirePermission("collectors.manage");
+		const actor = await manageCollectors();
 		const collector = getCollector(data.userId);
 		if (!collector) throw new InputError("That account was removed. Refresh.");
+		checkPassword(data.password, collector);
 		const auth = await getAuth();
 		const context = await auth.$context;
 		const hashed = await context.password.hash(data.password);
@@ -255,7 +301,7 @@ export const removeCollectorFn = createServerFn({ method: "POST" })
 		userId: text(asRecord(input), "userId", { max: 64 }),
 	}))
 	.handler(async ({ data }) => {
-		const actor = await requirePermission("collectors.manage");
+		const actor = await manageCollectors();
 		const collector = getCollector(data.userId);
 		if (!collector) return { ok: true as const };
 		const auth = await getAuth();

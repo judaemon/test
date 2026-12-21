@@ -20,6 +20,8 @@ import {
 	accountNameProblem,
 	COLLECTOR_NAME_MAX,
 	COLLECTOR_PASSWORD_MIN,
+	collectorPasswordProblem,
+	generateCollectorPassword,
 	normalizeAccountName,
 } from "~/lib/collectors";
 import { can } from "~/lib/permissions";
@@ -48,7 +50,9 @@ function CollectorsPage() {
 	const data = Route.useLoaderData();
 	const context = Route.useRouteContext();
 	const router = useRouter();
-	const canManage = () => can(context().user, "collectors.manage");
+	const canManage = () =>
+		can(context().user, "collectors.manage") &&
+		can(context().user, "orders.payments");
 	/** The account being edited, "new" while adding one, or none. */
 	const [editing, setEditing] = createSignal<CollectorSummary | "new">();
 	const [resetting, setResetting] = createSignal<CollectorSummary>();
@@ -275,10 +279,14 @@ function CollectorForm(props: {
 			return setError("Choose an event. Add one in Events first.");
 		const problem = accountNameProblem(accountName());
 		if (problem) return setError(`Account name: ${problem}`);
-		if (!start && password().length < COLLECTOR_PASSWORD_MIN)
-			return setError(
-				`Use a password with at least ${COLLECTOR_PASSWORD_MIN} characters.`,
-			);
+		if (!start) {
+			const weak = collectorPasswordProblem(password(), {
+				accountName: accountName(),
+				company: company(),
+				eventName: eventName(),
+			});
+			if (weak) return setError(weak);
+		}
 		setBusy(true);
 		try {
 			const details = {
@@ -400,16 +408,26 @@ function CollectorForm(props: {
 			<Show when={!start}>
 				<Field
 					label="Password"
-					hint={`At least ${COLLECTOR_PASSWORD_MIN} characters. You can reset it later.`}
+					hint={`At least ${COLLECTOR_PASSWORD_MIN} characters, and not made from the company, event or account name. Generate makes a strong one.`}
 				>
 					<PasswordInput
 						class={adminInput}
 						value={password()}
 						autocomplete="new-password"
 						required
-						onInput={(event) => setPassword(event.currentTarget.value)}
+						onInput={(event) => {
+							setPassword(event.currentTarget.value);
+							setError(undefined);
+						}}
 					/>
 				</Field>
+				<GeneratePassword
+					password={password()}
+					onGenerate={(made) => {
+						setPassword(made);
+						setError(undefined);
+					}}
+				/>
 			</Show>
 			<Show when={error()}>
 				<p
@@ -445,10 +463,12 @@ function ResetPassword(props: {
 	const [busy, setBusy] = createSignal(false);
 	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
-		if (password().length < COLLECTOR_PASSWORD_MIN)
-			return setError(
-				`Use a password with at least ${COLLECTOR_PASSWORD_MIN} characters.`,
-			);
+		const weak = collectorPasswordProblem(password(), {
+			accountName: props.collector.accountName,
+			company: props.collector.company,
+			eventName: props.collector.eventName ?? "",
+		});
+		if (weak) return setError(weak);
 		setBusy(true);
 		setError(undefined);
 		try {
@@ -476,9 +496,19 @@ function ResetPassword(props: {
 					class={adminInput}
 					value={password()}
 					autocomplete="new-password"
-					onInput={(event) => setPassword(event.currentTarget.value)}
+					onInput={(event) => {
+						setPassword(event.currentTarget.value);
+						setError(undefined);
+					}}
 				/>
 			</Field>
+			<GeneratePassword
+				password={password()}
+				onGenerate={(made) => {
+					setPassword(made);
+					setError(undefined);
+				}}
+			/>
 			<button
 				type="button"
 				class={adminButton.secondary}
@@ -495,5 +525,46 @@ function ResetPassword(props: {
 				</p>
 			</Show>
 		</form>
+	);
+}
+
+/**
+ * Makes a strong password and shows it, so the admin can copy it to send.
+ * It isn't kept anywhere: once saved, only a reset sets a new one.
+ */
+function GeneratePassword(props: {
+	password: string;
+	onGenerate: (password: string) => void;
+}) {
+	const [made, setMade] = createSignal("");
+	return (
+		<div class="flex flex-wrap items-center gap-2 self-end">
+			<button
+				type="button"
+				class={adminButton.secondary}
+				onClick={() => {
+					const password = generateCollectorPassword();
+					setMade(password);
+					props.onGenerate(password);
+				}}
+			>
+				Generate
+			</button>
+			<Show when={made() && made() === props.password}>
+				<code class="rounded bg-petal-50 px-2 py-1 font-mono text-sm">
+					{made()}
+				</code>
+				<button
+					type="button"
+					class={adminButton.ghost}
+					onClick={async () => {
+						await navigator.clipboard?.writeText(made());
+						toastSuccess("Password copied.");
+					}}
+				>
+					Copy
+				</button>
+			</Show>
+		</div>
 	);
 }

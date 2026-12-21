@@ -146,6 +146,23 @@ function CrumbIcon(props: { class?: string }) {
 	);
 }
 
+function ExternalIcon(props: { class?: string }) {
+	return (
+		<svg
+			aria-hidden="true"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="1.8"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+			class={props.class}
+		>
+			<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+		</svg>
+	);
+}
+
 function CloseIcon(props: { class?: string }) {
 	return (
 		<svg
@@ -471,18 +488,40 @@ function AdminLayout() {
 									{(item) => (
 										<li>
 											<RailTip label={item.label} rail={!!props.rail}>
-												<Link
-													to={item.to}
-													activeProps={{
-														class: "bg-petal-100 font-medium text-petal-900",
-													}}
-													class={cn(navLink, props.rail && railLink)}
+												<Show
+													when={item.external}
+													fallback={
+														<Link
+															to={item.to}
+															activeProps={{
+																class:
+																	"bg-petal-100 font-medium text-petal-900",
+															}}
+															class={cn(navLink, props.rail && railLink)}
+														>
+															<item.icon class="size-5" />
+															<span class={cn(props.rail && "sr-only")}>
+																{item.label}
+															</span>
+														</Link>
+													}
 												>
-													<item.icon class="size-5" />
-													<span class={cn(props.rail && "sr-only")}>
-														{item.label}
-													</span>
-												</Link>
+													<a
+														href={item.to}
+														target="_blank"
+														rel="noreferrer"
+														class={cn(navLink, props.rail && railLink)}
+													>
+														<item.icon class="size-5" />
+														<span class={cn(props.rail && "sr-only")}>
+															{item.label}
+														</span>
+														<Show when={!props.rail}>
+															<ExternalIcon class="ml-auto size-4 text-petal-900/45" />
+														</Show>
+														<span class="sr-only">(opens in a new tab)</span>
+													</a>
+												</Show>
 											</RailTip>
 										</li>
 									)}
@@ -514,18 +553,7 @@ function AdminLayout() {
 					<AdminIcons.shop class="size-5" />
 					<span class={cn(props.rail && "sr-only")}>View shop</span>
 					<Show when={!props.rail}>
-						<svg
-							aria-hidden="true"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="1.8"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							class="ml-auto size-4 text-petal-900/45"
-						>
-							<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
-						</svg>
+						<ExternalIcon class="ml-auto size-4 text-petal-900/45" />
 					</Show>
 					<span class="sr-only">(opens in a new tab)</span>
 				</a>

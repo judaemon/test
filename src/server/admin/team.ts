@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/solid-start";
 
 import type { ActivityChange } from "~/lib/activity-log";
+import { isCollectorEmail } from "~/lib/collectors";
 import {
 	ALL_PERMISSIONS,
 	can,
@@ -203,6 +204,9 @@ const emailFrom = (source: Record<string, unknown>) => {
 	}).toLowerCase();
 	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
 		throw new InputError("That email doesn’t look right.");
+	// Those are cash collectors' sign-ins (Admin → Cash collectors).
+	if (isCollectorEmail(email))
+		throw new InputError("That email is for cash collectors. Use a real one.");
 	return email;
 };
 

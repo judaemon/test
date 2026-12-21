@@ -6,7 +6,7 @@ import { FlowerMark } from "~/components/site/brand";
 import { PasswordInput } from "~/components/ui/password-input";
 import { authClient } from "~/lib/auth-client";
 import { collectorEmail } from "~/lib/collectors";
-import { getCollectPageFn } from "~/server/collect";
+import { getCollectPageFn, getCollectSignInStateFn } from "~/server/collect";
 
 /**
  * Where a company's cash collector signs in, with the account name and
@@ -14,7 +14,9 @@ import { getCollectPageFn } from "~/server/collect";
  */
 export const Route = createFileRoute("/collect/sign-in")({
 	beforeLoad: async () => {
-		if (await getCollectPageFn()) throw redirect({ to: "/collect" });
+		const state = await getCollectSignInStateFn();
+		if (state.collector) throw redirect({ to: "/collect" });
+		return { other: state.other };
 	},
 	head: () => ({
 		meta: [
@@ -26,6 +28,8 @@ export const Route = createFileRoute("/collect/sign-in")({
 });
 
 function CollectSignIn() {
+	const context = Route.useRouteContext();
+	const other = () => context().other;
 	const [error, setError] = createSignal<string | null>(null);
 	const [busy, setBusy] = createSignal(false);
 	// Enabled once the page is interactive, so sign-in always goes through JS.
@@ -76,6 +80,24 @@ function CollectSignIn() {
 						For company S4/R4 collecting cash for ORAIA orders.
 					</p>
 				</div>
+				<Show when={other()}>
+					{(account) => (
+						<div
+							role="note"
+							class="mb-4 rounded-2xl border border-warning-foreground/30 bg-warning px-4 py-3 text-sm text-warning-foreground"
+						>
+							<p class="font-semibold">
+								You’re signed in as {account().name}
+								{account().staff ? " in the admin" : ""}.
+							</p>
+							<p class="mt-1">
+								Signing in here as a collector signs you out of that account on
+								this browser. To try the collector page, use a private window or
+								another browser.
+							</p>
+						</div>
+					)}
+				</Show>
 				<form
 					method="post"
 					onSubmit={handleSubmit}

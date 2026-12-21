@@ -30,12 +30,56 @@ export function accountNameProblem(value: string): string | undefined {
 	return undefined;
 }
 
+const lettersAndDigits = (value: string) =>
+	value.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * A collector's password can't be worked out from what everyone knows: the
+ * account name, or the company and event (e.g. "AlfaSupshop2030"). Anyone who
+ * learns the pattern could otherwise sign in as any company.
+ */
+export function collectorPasswordProblem(
+	password: string,
+	about: { accountName: string; company: string; eventName: string },
+): string | undefined {
+	if (password.length < COLLECTOR_PASSWORD_MIN)
+		return `Use a password with at least ${COLLECTOR_PASSWORD_MIN} characters.`;
+	if (password.length > 128) return "That password is too long.";
+	const plain = lettersAndDigits(password);
+	const account = lettersAndDigits(about.accountName);
+	const company = lettersAndDigits(about.company);
+	const event = lettersAndDigits(about.eventName);
+	if (account && plain.includes(account))
+		return "Don’t put the account name in the password: anyone could guess it.";
+	if (company && event && plain.includes(company) && plain.includes(event))
+		return "Don’t build the password from the company and event: anyone could guess it. Use Generate.";
+	if (event && plain === event)
+		return "Don’t use the event name as the password: anyone could guess it.";
+	return undefined;
+}
+
+/** A password that's easy to read out and type: three short words of letters and digits. */
+export function generateCollectorPassword(): string {
+	// No 0/O, 1/l/I: it's read off a screen and typed on a phone.
+	const letters = "abcdefghjkmnpqrstuvwxyz";
+	const digits = "23456789";
+	const pick = (from: string, count: number) => {
+		const bytes = crypto.getRandomValues(new Uint32Array(count));
+		return Array.from(bytes, (n) => from[n % from.length]).join("");
+	};
+	return [pick(letters, 4), pick(digits, 4), pick(letters, 4)].join("-");
+}
+
 /**
  * The sign-in system needs an email, so each account name gets one on a
  * domain that can never receive mail. Nobody sees or types it.
  */
 export const collectorEmail = (accountName: string) =>
 	`${normalizeAccountName(accountName)}@collectors.oraia.invalid`;
+
+/** True for the made-up emails above: only collector accounts may use them. */
+export const isCollectorEmail = (email: string) =>
+	email.trim().toLowerCase().endsWith("@collectors.oraia.invalid");
 
 export const isCompanyName = (value: string) =>
 	COMPANIES.some((company) => company.name === value);

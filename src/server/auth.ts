@@ -1,8 +1,10 @@
 import { type BetterAuthOptions, betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
 import { admin } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start/solid";
 
+import { COLLECTOR_AUTH_ROLE, isCollectorEmail } from "~/lib/collectors";
 import { siblingOrigins } from "~/lib/origins";
 import { getDb, liveDb } from "./db";
 import { adoptAdminAccounts, OWNER_ROLE_ID } from "./migrations/roles";
@@ -29,6 +31,32 @@ const options = {
 	session: {
 		expiresIn: 60 * 60 * 24 * 7,
 		updateAge: 60 * 60 * 24,
+	},
+	databaseHooks: {
+		user: {
+			create: {
+				// Collector sign-ins use made-up emails (see lib/collectors). Only the
+				// admin, creating a collector, may use one: a shopper signing up
+				// with it could take the account name before the admin does.
+				before: async (user) => {
+					const role = (user as { role?: string }).role;
+					if (isCollectorEmail(user.email) && role !== COLLECTOR_AUTH_ROLE)
+						throw new APIError("BAD_REQUEST", {
+							message: "That email can’t be used. Try another.",
+						});
+				},
+			},
+			update: {
+				// Nobody moves their own account onto a collector email. The admin
+				// renaming a collector does this from the server, outside a request.
+				before: async (user, context) => {
+					if (context && user.email && isCollectorEmail(user.email))
+						throw new APIError("BAD_REQUEST", {
+							message: "That email can’t be used. Try another.",
+						});
+				},
+			},
+		},
 	},
 	// Must stay last so it can set cookies for every other plugin's responses.
 	plugins: [admin({ defaultRole: "customer" }), tanstackStartCookies()],

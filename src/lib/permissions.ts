@@ -144,7 +144,9 @@ const GROUPS = [
 				label: "Manage cash collectors",
 				description:
 					"Add and remove their accounts, choose their company and event, and reset their passwords.",
-				needs: ["collectors.view"],
+				// A collector marks payments, so whoever can make (and sign in
+				// as) one must be allowed to check payments already.
+				needs: ["collectors.view", "orders.payments"],
 			},
 		},
 	},

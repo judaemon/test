@@ -3,8 +3,10 @@ import { createServerFn } from "@tanstack/solid-start";
 import { CIVILIAN } from "~/lib/cadets";
 import type { CollectOrder, CollectorPage } from "~/lib/collectors";
 import { isPaymentSettled, type Order } from "~/types/order";
+import { getStaffUser } from "./admin-auth";
 import { collectorActor, getSignedInCollector } from "./collector-auth";
 import type { Collector } from "./collectors-repo";
+import { getSessionUser } from "./customer-auth";
 import { getEvent } from "./events-repo";
 import {
 	getOrderById,
@@ -136,3 +138,22 @@ export const markCashFn = createServerFn({ method: "POST" })
 		}
 		return { ok: true, page: pageFor(collector) };
 	});
+
+/**
+ * For the collector sign-in page: who else is signed in on this browser, if
+ * anyone (staff opening it from the admin, say). Signing in as a collector
+ * replaces that session.
+ */
+export const getCollectSignInStateFn = createServerFn({
+	method: "GET",
+}).handler(async () => {
+	if (await getSignedInCollector()) return { collector: true, other: null };
+	const staff = await getStaffUser();
+	if (staff)
+		return { collector: false, other: { name: staff.name, staff: true } };
+	const shopper = await getSessionUser();
+	return {
+		collector: false,
+		other: shopper ? { name: shopper.name, staff: false } : null,
+	};
+});

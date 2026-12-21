@@ -12,7 +12,10 @@ export interface ShopUser {
 	lastOrderAt: string | null;
 }
 
-/** Everyone who made an account on the shop, newest first. Staff aren't here. */
+/**
+ * Everyone who made an account on the shop, newest first. Staff and cash
+ * collectors (Admin → Cash collectors) aren't here.
+ */
 export const listShopUsers = createServerFn({ method: "GET" }).handler(
 	async (): Promise<ShopUser[]> => {
 		await requirePermission("customers.view");
@@ -22,7 +25,7 @@ export const listShopUsers = createServerFn({ method: "GET" }).handler(
 				        COUNT(o.id) AS orders, MAX(o.created_at) AS lastOrderAt
 				   FROM "user" u
 				   LEFT JOIN orders o ON o.customer_id = u.id
-				  WHERE coalesce(u.role, 'customer') NOT IN ('admin', 'user')
+				  WHERE coalesce(u.role, 'customer') NOT IN ('admin', 'user', 'collector')
 				  GROUP BY u.id
 				  ORDER BY u.createdAt DESC`,
 			)

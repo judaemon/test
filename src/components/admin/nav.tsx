@@ -9,6 +9,8 @@ export type NavItem = {
 	icon: (props: { class?: string }) => JSX.Element;
 	/** What opens the page; left out of the sidebar without it. */
 	permission?: Permission;
+	/** A page outside the admin, opened in a new tab. */
+	external?: boolean;
 };
 
 /** The sidebar, grouped the way the work happens: orders first, team last. */
@@ -116,6 +118,14 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
 				icon: AdminIcons.payments,
 				permission: "collectors.view",
 			},
+			{
+				// What collectors themselves see: it asks them to sign in.
+				to: "/collect",
+				label: "Collector page",
+				icon: AdminIcons.shop,
+				permission: "collectors.view",
+				external: true,
+			},
 		],
 	},
 	{
@@ -207,4 +217,6 @@ export function visibleNav(access: Access) {
 
 /** Where /admin takes them: the first page they can open, if any. */
 export const firstPage = (access: Access) =>
-	visibleNav(access)[0]?.items[0]?.to ?? null;
+	visibleNav(access)
+		.flatMap((group) => group.items)
+		.find((item) => !item.external)?.to ?? null;
