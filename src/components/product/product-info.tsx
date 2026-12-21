@@ -23,7 +23,6 @@ import {
 	setCartOpen,
 } from "~/lib/cart-store";
 import { CONTACT } from "~/lib/contact";
-import { stemCount } from "~/lib/flowers";
 import {
 	formatPrice,
 	formatReadyDate,
@@ -241,18 +240,11 @@ export function ProductInfo(props: ProductInfoProps) {
 				aria-labelledby="recipe-heading"
 				class="flex flex-col gap-3 rounded-lg border p-4"
 			>
-				<div class="flex items-baseline justify-between gap-3">
-					<h2 id="recipe-heading" class="text-sm font-semibold">
-						What’s in this bouquet
-					</h2>
-					<Show when={stemCount(props.variant.recipe)}>
-						{(count) => (
-							<span class="text-sm font-semibold tabular-nums">
-								{count()} flowers
-							</span>
-						)}
-					</Show>
-				</div>
+				{/* No flower counts here: on a day the blooms run big, the florist
+				    uses fewer stems, so a number would promise the wrong thing. */}
+				<h2 id="recipe-heading" class="text-sm font-semibold">
+					What’s in this bouquet
+				</h2>
 				<Show
 					when={props.variant.recipe.length > 0}
 					fallback={
@@ -264,7 +256,7 @@ export function ProductInfo(props: ProductInfoProps) {
 					<ul class="flex flex-col gap-1.5 text-sm">
 						<For each={props.variant.recipe}>
 							{(item) => (
-								<li class="flex items-center justify-between gap-3">
+								<li class="flex items-center gap-3">
 									<span class="flex items-center gap-2.5">
 										<Show
 											when={flowerPhoto(item.flower, item.color)}
@@ -288,9 +280,6 @@ export function ProductInfo(props: ProductInfoProps) {
 												</span>
 											</Show>
 										</span>
-									</span>
-									<span class="shrink-0 tabular-nums text-muted-foreground">
-										{item.count ? `× ${item.count}` : "cluster"}
 									</span>
 								</li>
 							)}
