@@ -74,6 +74,11 @@ export interface PricedLine {
 	 * Missing (older orders, built bouquets) means made by a florist.
 	 */
 	madeByFlorist?: boolean;
+	/**
+	 * Shoppers could add a dedication card and note to it when it was
+	 * ordered. Older lines don't say: see `lineTakesCards`.
+	 */
+	cards?: boolean;
 	/** Whether it has a wrapper to make, as when ordered; see `lineHasWrapper`. */
 	wrapped?: boolean;
 	/** The style's details when ordered, e.g. Pieces · 179. */
@@ -183,6 +188,7 @@ export function priceCart(
 			...(product.categoryName ? { categoryName: product.categoryName } : {}),
 			madeByFlorist: made,
 			wrapped,
+			cards: product.cards ?? made,
 			colorName: variant.colorName,
 			colorHex: variant.colorHex,
 			colorHex2: variant.colorHex2,

@@ -375,6 +375,12 @@ export const saveProductFn = createServerFn({ method: "POST" })
 			variants: rawVariants.map((raw, index) =>
 				parseVariant(raw, index, category),
 			),
+			// true/false as staff set it; null follows the category.
+			...(product.cards === undefined
+				? {}
+				: {
+						cards: product.cards === null ? null : bool(product, "cards"),
+					}),
 			...(product.notice === undefined
 				? {}
 				: { notice: parseNotice(product.notice) }),

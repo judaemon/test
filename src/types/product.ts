@@ -116,6 +116,11 @@ export interface Product {
 	readyMade?: boolean;
 	/** Made by the florists but never wrapped, like a corsage. */
 	unwrapped?: boolean;
+	/**
+	 * Shoppers can add a dedication card and a note to each one. Missing on
+	 * older copies: then only what florists make takes them.
+	 */
+	cards?: boolean;
 	/** One of its type's sizes, e.g. Petite; empty if not set. */
 	size: BouquetSize | "";
 	variants: ProductVariant[];
@@ -148,6 +153,8 @@ export interface AdminProduct extends Omit<Product, "variants" | "notice"> {
 	/** Kept while switched off, so staff can turn it back on. */
 	notice: BouquetNotice & { enabled: boolean };
 	isVisible: boolean;
+	/** Cards & notes as staff set them; null follows the category. */
+	cardsSetting: boolean | null;
 	/** When the bouquet was added, ISO 8601; admin only. */
 	createdAt: string;
 	/** The default recipe, for styles without their own. */

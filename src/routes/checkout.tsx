@@ -50,6 +50,7 @@ import {
 	TextFieldInput,
 	TextFieldLabel,
 } from "~/components/ui/text-field";
+import { lineTakesCards } from "~/lib/arrangements";
 import {
 	type BouquetMessage,
 	type BouquetMessageErrors,
@@ -497,6 +498,10 @@ function CheckoutForm(props: {
 		Record<string, BouquetMessageErrors>
 	>({});
 	const bouquets = createMemo(() => bagBouquets(cart().lines));
+	/** The ones that take a card and note; not toys and the like, unless set to. */
+	const cardBouquets = createMemo(() =>
+		bouquets().filter((bouquet) => lineTakesCards(bouquet.line)),
+	);
 	const messageFor = (key: string) => {
 		const message = parseBouquetMessage(messages[key] ?? EMPTY_MESSAGE);
 		// A card saved in the draft before cards went off isn't sent.
@@ -506,7 +511,7 @@ function CheckoutForm(props: {
 	};
 	/** A card is printed only when there's a message for it. */
 	const cardCount = () =>
-		bouquets().filter((bouquet) => hasCard(messageFor(bouquet.key))).length;
+		cardBouquets().filter((bouquet) => hasCard(messageFor(bouquet.key))).length;
 	const updateMessage = (key: string, patch: Partial<BouquetMessage>) =>
 		setMessages(key, (current) => ({
 			...(current ?? EMPTY_MESSAGE),
@@ -522,7 +527,7 @@ function CheckoutForm(props: {
 	/** Checks every bouquet's card and note; returns what's wrong, by bouquet. */
 	const validateMessages = () =>
 		Object.fromEntries(
-			bouquets()
+			cardBouquets()
 				.map((bouquet) => [
 					bouquet.key,
 					validateBouquetMessage(messageFor(bouquet.key)),
@@ -533,7 +538,7 @@ function CheckoutForm(props: {
 	const messagesPayload = () => {
 		const byLine: Record<string, BouquetMessage[]> = {};
 		for (const line of cart().lines) {
-			const units = bouquets()
+			const units = cardBouquets()
 				.filter((bouquet) => bouquet.line === line)
 				.map((bouquet) => messageFor(bouquet.key));
 			if (units.some(hasContent)) byLine[lineKey(line)] = units;
@@ -946,30 +951,37 @@ function CheckoutForm(props: {
 					</div>
 				</Section>
 
-				<Section
-					title={
-						props.dedicationCards
-							? bouquets().length > 1
-								? "Cards & notes"
-								: "Card & note"
-							: bouquets().length > 1
-								? "Notes"
-								: "Note"
-					}
-					note="Optional"
-					step={2}
-				>
-					<BouquetMessages
-						cards={props.dedicationCards}
-						bouquets={bouquets()}
-						messages={messages}
-						onChange={updateMessage}
-						errors={bouquetErrors()}
-						clearError={clearBouquetError}
-					/>
-				</Section>
+				{/* Nothing that takes a card (only toys, say): no step for it. */}
+				<Show when={cardBouquets().length > 0}>
+					<Section
+						title={
+							props.dedicationCards
+								? cardBouquets().length > 1
+									? "Cards & notes"
+									: "Card & note"
+								: cardBouquets().length > 1
+									? "Notes"
+									: "Note"
+						}
+						note="Optional"
+						step={2}
+					>
+						<BouquetMessages
+							cards={props.dedicationCards}
+							bouquets={cardBouquets()}
+							messages={messages}
+							onChange={updateMessage}
+							errors={bouquetErrors()}
+							clearError={clearBouquetError}
+						/>
+					</Section>
+				</Show>
 
-				<Section id={PAYMENT_SECTION} title="Payment" step={3}>
+				<Section
+					id={PAYMENT_SECTION}
+					title="Payment"
+					step={cardBouquets().length > 0 ? 3 : 2}
+				>
 					<Show when={methodTip()}>
 						{(tip) => (
 							<p class="mb-4 rounded-2xl bg-success px-4 py-3 text-sm font-medium text-success-foreground">
@@ -1498,20 +1510,22 @@ function ReviewBouquets(props: {
 											{message().note}
 										</p>
 									</Show>
-									<button
-										type="button"
-										onClick={() => props.onEdit(bouquet.key)}
-										class="-ml-1 mt-0.5 min-h-10 rounded-full px-1 text-sm font-medium text-petal-700 underline-offset-2 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-petal-500"
-									>
-										{props.cards
-											? empty()
-												? "Add a card or note"
-												: "Edit card or note"
-											: empty()
-												? "Add a note"
-												: "Edit note"}
-										<span class="sr-only"> for {lineName(bouquet.line)}</span>
-									</button>
+									<Show when={lineTakesCards(bouquet.line)}>
+										<button
+											type="button"
+											onClick={() => props.onEdit(bouquet.key)}
+											class="-ml-1 mt-0.5 min-h-10 rounded-full px-1 text-sm font-medium text-petal-700 underline-offset-2 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-petal-500"
+										>
+											{props.cards
+												? empty()
+													? "Add a card or note"
+													: "Edit card or note"
+												: empty()
+													? "Add a note"
+													: "Edit note"}
+											<span class="sr-only"> for {lineName(bouquet.line)}</span>
+										</button>
+									</Show>
 								</div>
 							</li>
 						);

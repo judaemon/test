@@ -23,6 +23,7 @@ import { LinePrice } from "~/components/shop/sale-price";
 import { SiteFooter } from "~/components/site/site-footer";
 import { SiteHeader } from "~/components/site/site-header";
 import { showToast } from "~/components/ui/toast";
+import { lineTakesCards } from "~/lib/arrangements";
 import {
 	type BouquetMessage,
 	type BouquetMessageErrors,
@@ -222,7 +223,10 @@ function EditForm(props: {
 			.filter((item) => item.quantity > 0)
 			.map((item) => ({ ...item.line, quantity: item.quantity })),
 	);
-	const bouquets = createMemo(() => bagBouquets(lines()));
+	/** The ones that take a card and note; not toys and the like, unless set to. */
+	const bouquets = createMemo(() =>
+		bagBouquets(lines()).filter((bouquet) => lineTakesCards(bouquet.line)),
+	);
 	const subtotal = () =>
 		lines().reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
 	/**
@@ -321,6 +325,7 @@ function EditForm(props: {
 		try {
 			const payloadMessages: Record<string, BouquetMessage[]> = {};
 			for (const line of lines()) {
+				if (!lineTakesCards(line)) continue;
 				payloadMessages[lineKey(line)] = Array.from(
 					{ length: line.quantity },
 					(_, unit) =>
@@ -710,36 +715,40 @@ function EditForm(props: {
 				/>
 			</section>
 
-			<section class="rounded-3xl border border-petal-100 bg-white p-6">
-				<h2 class="mb-4 font-display type-soft text-xl font-semibold">
-					{props.dedicationCards
-						? bouquets().length > 1
-							? "Cards & notes"
-							: "Card & note"
-						: bouquets().length > 1
-							? "Notes"
-							: "Note"}
-				</h2>
-				<BouquetMessages
-					cards={props.dedicationCards}
-					bouquets={bouquets()}
-					messages={messages}
-					onChange={(key, patch) =>
-						setMessages(key, (current) => ({
-							...(current ?? EMPTY_MESSAGE),
-							...patch,
-						}))
-					}
-					onRemove={removeBouquet}
-					errors={bouquetErrors()}
-					clearError={(key, field) =>
-						setBouquetErrors(({ [key]: current, ...rest }) => {
-							const { [field]: _, ...left } = current ?? {};
-							return Object.keys(left).length ? { ...rest, [key]: left } : rest;
-						})
-					}
-				/>
-			</section>
+			<Show when={bouquets().length > 0}>
+				<section class="rounded-3xl border border-petal-100 bg-white p-6">
+					<h2 class="mb-4 font-display type-soft text-xl font-semibold">
+						{props.dedicationCards
+							? bouquets().length > 1
+								? "Cards & notes"
+								: "Card & note"
+							: bouquets().length > 1
+								? "Notes"
+								: "Note"}
+					</h2>
+					<BouquetMessages
+						cards={props.dedicationCards}
+						bouquets={bouquets()}
+						messages={messages}
+						onChange={(key, patch) =>
+							setMessages(key, (current) => ({
+								...(current ?? EMPTY_MESSAGE),
+								...patch,
+							}))
+						}
+						onRemove={removeBouquet}
+						errors={bouquetErrors()}
+						clearError={(key, field) =>
+							setBouquetErrors(({ [key]: current, ...rest }) => {
+								const { [field]: _, ...left } = current ?? {};
+								return Object.keys(left).length
+									? { ...rest, [key]: left }
+									: rest;
+							})
+						}
+					/>
+				</section>
+			</Show>
 
 			<Show when={formError()}>
 				<p

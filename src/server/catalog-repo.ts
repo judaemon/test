@@ -2,6 +2,7 @@ import {
 	type ArrangementTypeInfo,
 	DEFAULT_ARRANGEMENT,
 	orderedDetails,
+	productTakesCards,
 } from "~/lib/arrangements";
 import { CUSTOM_PRODUCT_ID } from "~/lib/custom-bouquet";
 import { sameRecipe } from "~/lib/flowers";
@@ -31,6 +32,7 @@ interface BouquetRow {
 	size_id: string | null;
 	arrangement: string | null;
 	is_visible: number;
+	cards: number | null;
 	created_at: string;
 	notice_enabled: number;
 	notice_image: string;
@@ -152,6 +154,11 @@ export function listAdminProducts({
 				: {}),
 			size,
 			isVisible: row.is_visible === 1,
+			cardsSetting: row.cards === null ? null : row.cards === 1,
+			cards: productTakesCards(
+				row.cards === null ? null : row.cards === 1,
+				category,
+			),
 			createdAt: row.created_at,
 			notice: {
 				enabled: row.notice_enabled === 1,
@@ -247,6 +254,7 @@ export function toPublicProduct(product: AdminProduct): Product {
 		...(product.categoryName ? { categoryName: product.categoryName } : {}),
 		...(product.readyMade ? { readyMade: true } : {}),
 		...(product.unwrapped ? { unwrapped: true } : {}),
+		cards: product.cards !== false,
 		size: product.size,
 		...(product.notice.enabled && (product.notice.image || product.notice.text)
 			? {
@@ -351,6 +359,8 @@ export interface ProductInput {
 	/** The default flowers, for styles without their own. */
 	recipe: RecipeItem[];
 	variants: VariantInput[];
+	/** Cards & notes: null follows the category; left out, stays as it is. */
+	cards?: boolean | null;
 	/** Left out (seed scripts, say), the notice stays as it is. */
 	notice?: AdminProduct["notice"];
 }
@@ -427,6 +437,13 @@ export function saveProduct(
 				});
 			if (result.changes === 0) throw new Error("Bouquet not found");
 		}
+		if (input.cards !== undefined)
+			db.query(
+				"UPDATE signature_bouquets SET cards = $cards WHERE id = $id",
+			).run({
+				id,
+				cards: input.cards === null ? null : input.cards ? 1 : 0,
+			});
 		if (input.notice)
 			db.query(
 				`UPDATE signature_bouquets SET notice_enabled = $enabled,

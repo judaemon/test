@@ -1,3 +1,4 @@
+import { lineTakesCards } from "~/lib/arrangements";
 import {
 	type CheckoutDetails,
 	DEDICATION_MESSAGE_MAX,
@@ -85,6 +86,8 @@ export function attachMessages(
 			: {};
 	const errors: Record<string, BouquetMessageErrors> = {};
 	const withMessages = lines.map((line) => {
+		// No card or note for this one (a toy, say): whatever came is dropped.
+		if (!lineTakesCards(line)) return line;
 		const units = source[lineKey(line)];
 		if (!Array.isArray(units)) return line;
 		const messages = Array.from({ length: line.quantity }, (_, unit) => {

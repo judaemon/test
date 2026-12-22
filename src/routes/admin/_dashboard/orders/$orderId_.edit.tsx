@@ -15,6 +15,7 @@ import {
 	toastError,
 	toastSuccess,
 } from "~/components/admin/ui";
+import { lineTakesCards } from "~/lib/arrangements";
 import {
 	type BouquetMessage,
 	type BouquetMessageErrors,
@@ -105,18 +106,21 @@ function EditShopOrder() {
 	// Older orders have one card for the whole order; newer ones, one per bouquet.
 	const hasOrderCard = !!(start.dedicationMessage || start.dedicationFor);
 	const [units, setUnits] = createStore<UnitDraft[]>(
-		order().lines.flatMap((line) =>
-			Array.from({ length: line.quantity }, (_, unit) => ({
-				...EMPTY_MESSAGE,
-				...line.messages?.[unit],
-				key: unitKey(line, unit),
-				lineKey: lineKey(line),
-				label:
-					line.quantity > 1
-						? `${lineName(line)} (${unit + 1} of ${line.quantity})`
-						: lineName(line),
-			})),
-		),
+		// Only what takes a card and note; not toys and the like, unless set to.
+		order()
+			.lines.filter(lineTakesCards)
+			.flatMap((line) =>
+				Array.from({ length: line.quantity }, (_, unit) => ({
+					...EMPTY_MESSAGE,
+					...line.messages?.[unit],
+					key: unitKey(line, unit),
+					lineKey: lineKey(line),
+					label:
+						line.quantity > 1
+							? `${lineName(line)} (${unit + 1} of ${line.quantity})`
+							: lineName(line),
+				})),
+			),
 	);
 	const [errors, setErrors] = createSignal<FieldErrors>({});
 	const [bouquetErrors, setBouquetErrors] = createSignal<
@@ -408,65 +412,69 @@ function EditShopOrder() {
 					</Show>
 				</section>
 
-				<section class={cn(adminCard, "grid gap-5 p-5")}>
-					<h2 class="font-semibold">Cards &amp; notes</h2>
-					<Index each={units}>
-						{(unit, index) => {
-							const problems = () => bouquetErrors()[unit().key] ?? {};
-							const set = (field: keyof BouquetMessage, value: string) => {
-								setUnits(index, field, value);
-								setBouquetErrors(({ [unit().key]: _, ...rest }) => rest);
-							};
-							return (
-								<fieldset class="grid gap-3 border-t border-petal-50 pt-4 first-of-type:border-t-0 first-of-type:pt-0">
-									<legend class="mb-2 text-sm font-semibold">
-										{unit().label}
-									</legend>
-									<div class="grid gap-4 sm:grid-cols-[1fr_2fr]">
-										<div class="grid gap-1">
-											<Field label="Card to" hint="Optional.">
-												<input
-													value={unit().to}
-													onInput={(e) => set("to", e.currentTarget.value)}
-													maxLength={NAME_MAX}
-													aria-invalid={!!problems().to}
-													class={adminInput}
-												/>
-											</Field>
-											<FieldError message={problems().to} />
+				<Show when={units.length > 0}>
+					<section class={cn(adminCard, "grid gap-5 p-5")}>
+						<h2 class="font-semibold">Cards &amp; notes</h2>
+						<Index each={units}>
+							{(unit, index) => {
+								const problems = () => bouquetErrors()[unit().key] ?? {};
+								const set = (field: keyof BouquetMessage, value: string) => {
+									setUnits(index, field, value);
+									setBouquetErrors(({ [unit().key]: _, ...rest }) => rest);
+								};
+								return (
+									<fieldset class="grid gap-3 border-t border-petal-50 pt-4 first-of-type:border-t-0 first-of-type:pt-0">
+										<legend class="mb-2 text-sm font-semibold">
+											{unit().label}
+										</legend>
+										<div class="grid gap-4 sm:grid-cols-[1fr_2fr]">
+											<div class="grid gap-1">
+												<Field label="Card to" hint="Optional.">
+													<input
+														value={unit().to}
+														onInput={(e) => set("to", e.currentTarget.value)}
+														maxLength={NAME_MAX}
+														aria-invalid={!!problems().to}
+														class={adminInput}
+													/>
+												</Field>
+												<FieldError message={problems().to} />
+											</div>
+											<div class="grid gap-1">
+												<Field label="Card message" hint="Empty means no card.">
+													<TextArea
+														value={unit().message}
+														onInput={(e) =>
+															set("message", e.currentTarget.value)
+														}
+														maxLength={DEDICATION_MESSAGE_MAX}
+														rows={3}
+														aria-invalid={!!problems().message}
+														class={adminInput}
+													/>
+												</Field>
+												<FieldError message={problems().message} />
+											</div>
 										</div>
 										<div class="grid gap-1">
-											<Field label="Card message" hint="Empty means no card.">
+											<Field label="Customer’s note" hint="For the florist.">
 												<TextArea
-													value={unit().message}
-													onInput={(e) => set("message", e.currentTarget.value)}
-													maxLength={DEDICATION_MESSAGE_MAX}
-													rows={3}
-													aria-invalid={!!problems().message}
+													value={unit().note}
+													onInput={(e) => set("note", e.currentTarget.value)}
+													maxLength={NOTES_MAX}
+													rows={2}
+													aria-invalid={!!problems().note}
 													class={adminInput}
 												/>
 											</Field>
-											<FieldError message={problems().message} />
+											<FieldError message={problems().note} />
 										</div>
-									</div>
-									<div class="grid gap-1">
-										<Field label="Customer’s note" hint="For the florist.">
-											<TextArea
-												value={unit().note}
-												onInput={(e) => set("note", e.currentTarget.value)}
-												maxLength={NOTES_MAX}
-												rows={2}
-												aria-invalid={!!problems().note}
-												class={adminInput}
-											/>
-										</Field>
-										<FieldError message={problems().note} />
-									</div>
-								</fieldset>
-							);
-						}}
-					</Index>
-				</section>
+									</fieldset>
+								);
+							}}
+						</Index>
+					</section>
+				</Show>
 
 				<div class="fixed inset-x-0 bottom-0 z-30 border-t border-petal-100 bg-white/95 px-4 py-3 backdrop-blur lg:left-[var(--admin-sidebar,240px)]">
 					<div class="mx-auto flex max-w-3xl items-center justify-end gap-2">

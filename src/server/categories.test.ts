@@ -3,7 +3,12 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { lineHasWrapper, lineMadeByFlorist } from "~/lib/arrangements";
+import {
+	lineHasWrapper,
+	lineMadeByFlorist,
+	lineTakesCards,
+} from "~/lib/arrangements";
+import { attachMessages } from "~/lib/bouquet-messages";
 
 /**
  * Categories beyond flowers (Lego flowers, stuffed toys), and what an order
@@ -342,5 +347,87 @@ describe("older orders, from before categories", () => {
 			true,
 		);
 		expect(lineHasWrapper({ madeByFlorist: false })).toBe(false);
+	});
+});
+
+describe("cards and notes", () => {
+	const product = (
+		arrangement: string,
+		title: string,
+		cards?: boolean | null,
+	) =>
+		catalog.saveProduct(null, {
+			title,
+			description: "",
+			arrangement,
+			size: "",
+			isVisible: true,
+			recipe: [],
+			variants: [style("Brown")],
+			...(cards === undefined ? {} : { cards }),
+		});
+	const shop = (id: string) =>
+		catalog.listPublicProducts().find((p) => p.id === id);
+
+	test("flowers take them and ready-made items don't, unless set", () => {
+		const toys = addCategory("Card toy", "ready");
+		const bear = product(toys, "Card bear");
+		const owl = product(toys, "Card owl", true);
+		expect(shop(bear)?.cards).toBe(false);
+		expect(shop(owl)?.cards).toBe(true);
+		expect(catalog.getAdminProduct(bear)?.cardsSetting).toBeNull();
+		expect(catalog.getAdminProduct(owl)?.cardsSetting).toBe(true);
+
+		const plain = product("bouquet", "Card rose", false);
+		expect(shop(plain)?.cards).toBe(false);
+		// Back to following the category.
+		catalog.saveProduct(plain, {
+			title: "Card rose",
+			description: "",
+			arrangement: "bouquet",
+			size: "",
+			isVisible: true,
+			recipe: [],
+			variants: [style("Brown")],
+			cards: null,
+		});
+		expect(shop(plain)?.cards).toBe(true);
+	});
+
+	test("an order keeps whether each item took them", () => {
+		const toys = addCategory("Card pastry", "ready");
+		const tart = product(toys, "Egg tart");
+		const cake = product(toys, "Card cake", true);
+		const priced = pricing.priceCart(
+			[tart, cake].map((id) => ({
+				productId: id,
+				variantId: shop(id)?.variants[0].id ?? "",
+				quantity: 1,
+			})),
+			catalog.listPublicProducts(),
+		);
+		expect(priced.lines.map((line) => line.cards)).toEqual([false, true]);
+		expect(priced.lines.map(lineTakesCards)).toEqual([false, true]);
+	});
+
+	test("cards sent for an item that takes none are dropped", () => {
+		const card = { to: "Ana", message: "Happy birthday", note: "Ring twice" };
+		const lines = [
+			{ productId: "toy", variantId: "a", quantity: 1, cards: false },
+			{ productId: "rose", variantId: "b", quantity: 1, cards: true },
+		] as unknown as Parameters<typeof attachMessages>[0];
+		const { lines: attached, errors } = attachMessages(lines, {
+			"toy::a": [card],
+			"rose::b": [card],
+		});
+		expect(errors).toEqual({});
+		expect(attached[0].messages).toBeUndefined();
+		expect(attached[1].messages?.[0]).toMatchObject(card);
+	});
+
+	test("older lines: florist-made ones take them, ready-made ones don't", () => {
+		expect(lineTakesCards({})).toBe(true);
+		expect(lineTakesCards({ madeByFlorist: false })).toBe(false);
+		expect(lineTakesCards({ madeByFlorist: false, cards: true })).toBe(true);
 	});
 });

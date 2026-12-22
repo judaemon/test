@@ -991,6 +991,12 @@ const MIGRATIONS: (string | ((db: Database) => void))[] = [
 	-- JSON object by label, e.g. {"Pieces":"179"}.
 	ALTER TABLE bouquet_styles ADD COLUMN details TEXT NOT NULL DEFAULT '{}';
 	`,
+	// Whether shoppers can add a dedication card and note to a product:
+	// 1 or 0 as staff set it, NULL to follow its category (flowers yes,
+	// ready-made items no).
+	`
+	ALTER TABLE signature_bouquets ADD COLUMN cards INTEGER;
+	`,
 ];
 
 declare global {

@@ -63,6 +63,24 @@ export function categoryNoun(
 	return BUILT_IN.includes(type.id) ? name.toLowerCase() : name;
 }
 
+/**
+ * Whether a product takes a dedication card and note: as staff set it, or by
+ * its category: flowers do, ready-made items (toys, Lego, food) don't.
+ */
+export const productTakesCards = (
+	setting: boolean | null | undefined,
+	type: Pick<ArrangementTypeInfo, "kind"> | undefined,
+) => setting ?? type?.kind !== "ready";
+
+/**
+ * Whether an ordered item takes a card and note, as it did when ordered.
+ * Older lines didn't say: then what florists make does.
+ */
+export const lineTakesCards = (line: {
+	cards?: boolean;
+	madeByFlorist?: boolean;
+}) => line.cards ?? lineMadeByFlorist(line);
+
 /** Whether products of this category have a wrapper to make. */
 export const categoryHasWrapper = (
 	type: Pick<ArrangementTypeInfo, "kind" | "hasWrapper"> | undefined,

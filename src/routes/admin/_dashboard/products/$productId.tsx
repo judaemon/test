@@ -31,6 +31,7 @@ import {
 	DEFAULT_ARRANGEMENT,
 	DETAIL_VALUE_MAX,
 	findArrangementType,
+	productTakesCards,
 	READY_NAME_MAX,
 	sizesForType,
 } from "~/lib/arrangements";
@@ -173,6 +174,8 @@ interface ProductDraft {
 	arrangement: string;
 	size: BouquetSize | "";
 	isVisible: boolean;
+	/** Card & note at checkout as set here; null follows the category. */
+	cards: boolean | null;
 	recipe: RecipeDraft[];
 	variants: VariantDraft[];
 	/** Shown to shoppers who open the arrangement's page. */
@@ -217,6 +220,7 @@ function toDraft(
 			arrangement: startType,
 			size: "",
 			isVisible: true,
+			cards: null,
 			recipe: [newRecipeRow()],
 			variants: [newVariant()],
 			notice: { enabled: false, image: "", text: "" },
@@ -228,6 +232,7 @@ function toDraft(
 		arrangement: product.arrangement,
 		size: product.size,
 		isVisible: product.isVisible,
+		cards: product.cardsSetting,
 		notice: { ...product.notice },
 		recipe: toRecipeDraft(product.recipe),
 		variants: product.variants.map((v) => ({
@@ -286,6 +291,8 @@ function ProductEditor() {
 	const readyMade = () => category()?.kind === "ready";
 	const wrapped = () => categoryHasWrapper(category());
 	const detailFields = () => category()?.detailFields ?? [];
+	/** Shoppers can add a card and note to it at checkout. */
+	const takesCards = () => productTakesCards(draft.cards, category());
 	/** What one of these is called, e.g. "bouquet" or "Lego flower". */
 	const noun = () => categoryNoun(category()) || "product";
 	/**
@@ -641,6 +648,7 @@ function ProductEditor() {
 							? draft.size
 							: "",
 						isVisible: draft.isVisible,
+						cards: draft.cards,
 						notice: { ...draft.notice },
 						recipe: recipeToSave(draft.recipe),
 						variants: draft.variants.map((v) => ({
@@ -857,6 +865,31 @@ function ProductEditor() {
 							/>
 							<span class="text-xs text-petal-900/55">
 								Turn off to keep working on it before customers see it.
+							</span>
+						</div>
+						<div class="flex flex-col justify-center gap-1">
+							<Toggle
+								label="Card & note at checkout"
+								checked={takesCards()}
+								onChange={(checked) =>
+									// Back to what its category does: follow the category again.
+									setDraft(
+										"cards",
+										checked === productTakesCards(null, category())
+											? null
+											: checked,
+									)
+								}
+							/>
+							<span class="text-xs text-petal-900/55">
+								{takesCards()
+									? "Shoppers can add a dedication card and a note to each one."
+									: "Shoppers aren’t asked for a card or note for this."}
+								{draft.cards === null
+									? ""
+									: readyMade()
+										? " Ready-made items usually have none."
+										: " Flowers usually have them."}
 							</span>
 						</div>
 						<Show when={typeSizes().length > 0}>

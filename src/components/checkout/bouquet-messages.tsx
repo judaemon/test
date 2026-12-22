@@ -1,6 +1,7 @@
 import { createSignal, For, Show } from "solid-js";
 
 import { PreorderTag } from "~/components/product/preorder-tag";
+import { lineMadeByFlorist } from "~/lib/arrangements";
 import {
 	type BouquetMessage,
 	type BouquetMessageErrors,
@@ -137,6 +138,9 @@ function BouquetPanel(props: {
 	let noteInput: HTMLTextAreaElement | undefined;
 	const line = () => props.bouquet.line;
 	const id = () => bouquetPanelId(props.bouquet.key);
+	/** Who reads the note: the florist, or us for a ready-made item. */
+	const noteFor = () => (lineMadeByFlorist(line()) ? "the florist" : "us");
+	const thing = () => (lineMadeByFlorist(line()) ? "bouquet" : "item");
 
 	const openCard = () => {
 		setCardAsked(true);
@@ -288,7 +292,7 @@ function BouquetPanel(props: {
 				<div class="mt-3 flex flex-col gap-1.5">
 					<div class="flex items-center justify-between gap-2">
 						<label for={`${id()}-note`} class="text-sm font-semibold">
-							<span aria-hidden="true">✎ </span>Note for the florist
+							<span aria-hidden="true">✎ </span>Note for {noteFor()}
 						</label>
 						<button type="button" onClick={removeNote} class={removeButton}>
 							Remove note
@@ -304,7 +308,7 @@ function BouquetPanel(props: {
 						}}
 						maxLength={NOTES_MAX}
 						rows={2}
-						placeholder="Anything we should know about this bouquet"
+						placeholder={`Anything we should know about this ${thing()}`}
 						aria-invalid={props.errors.note ? "true" : undefined}
 						class={cn(messageInput, "py-2")}
 					/>
@@ -336,7 +340,7 @@ function BouquetPanel(props: {
 					<Show when={!noteOpen()}>
 						<button type="button" onClick={openNote} class={addButton}>
 							<span aria-hidden="true">+</span>
-							Add a note for the florist
+							Add a note for {noteFor()}
 						</button>
 					</Show>
 				</div>
