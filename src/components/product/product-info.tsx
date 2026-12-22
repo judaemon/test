@@ -473,7 +473,7 @@ export function ProductInfo(props: ProductInfoProps) {
 									? `Pre-orders for ${props.variant.colorName} are full.`
 									: `${props.variant.colorName} is sold out.`}
 							{props.product.variants.some((v) => v.inStock)
-								? " Pick another theme above to order."
+								? ` Pick another ${(props.product.optionName ?? "theme").toLowerCase()} above to order.`
 								: ""}
 						</p>
 					</Show>

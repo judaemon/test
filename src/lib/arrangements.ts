@@ -81,6 +81,35 @@ export const lineTakesCards = (line: {
 	madeByFlorist?: boolean;
 }) => line.cards ?? lineMadeByFlorist(line);
 
+/** What shoppers can be asked to choose for a ready-made item. */
+export const OPTION_NAMES = ["Color", "Size", "Design", "Flavor"] as const;
+/** The longest name staff can give that choice, e.g. "Scent". */
+export const OPTION_NAME_MAX = 20;
+
+/**
+ * What shoppers choose between on a product's page: "Theme" for what the
+ * florists make, else what staff named it ("Size", "Flavor"), or "Color".
+ */
+export const productOptionName = (
+	setting: string | null | undefined,
+	type: Pick<ArrangementTypeInfo, "kind"> | undefined,
+) => {
+	if (type?.kind !== "ready") return "Theme";
+	const name = setting?.trim() || "Color";
+	// "scent" typed in lowercase still reads as a label: "Scent: Lavender".
+	return name.charAt(0).toUpperCase() + name.slice(1);
+};
+
+/** Choices of a color show as color dots; any other as named buttons. */
+export const optionIsColor = (name: string | undefined) =>
+	!name || /^(colou?rs?|themes?)$/i.test(name.trim());
+
+/** An example choice for each kind, for the name field's hint. */
+export const optionExample = (name: string) =>
+	({ color: "Pink", size: "Small", design: "Bear", flavor: "Chocolate" })[
+		name.trim().toLowerCase()
+	] ?? "";
+
 /** Whether products of this category have a wrapper to make. */
 export const categoryHasWrapper = (
 	type: Pick<ArrangementTypeInfo, "kind" | "hasWrapper"> | undefined,

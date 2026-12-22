@@ -997,6 +997,11 @@ const MIGRATIONS: (string | ((db: Database) => void))[] = [
 	`
 	ALTER TABLE signature_bouquets ADD COLUMN cards INTEGER;
 	`,
+	// What shoppers choose between on a ready-made item ("Size", "Flavor");
+	// NULL for the usual: Color, or Theme for what the florists make.
+	`
+	ALTER TABLE signature_bouquets ADD COLUMN option_name TEXT;
+	`,
 ];
 
 declare global {

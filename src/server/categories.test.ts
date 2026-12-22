@@ -431,3 +431,52 @@ describe("cards and notes", () => {
 		expect(lineTakesCards({ madeByFlorist: false, cards: true })).toBe(true);
 	});
 });
+
+describe("what shoppers choose", () => {
+	const product = (
+		arrangement: string,
+		title: string,
+		optionName?: string | null,
+	) =>
+		catalog.saveProduct(null, {
+			title,
+			description: "",
+			arrangement,
+			size: "",
+			isVisible: true,
+			recipe: [],
+			variants: [style("Small")],
+			...(optionName === undefined ? {} : { optionName }),
+		});
+	const shop = (id: string) =>
+		catalog.listPublicProducts().find((p) => p.id === id);
+
+	test("ready-made items say what they're named, else Color", () => {
+		const toys = addCategory("Option toy", "ready");
+		expect(shop(product(toys, "Option bear"))?.optionName).toBe("Color");
+		const owl = product(toys, "Option owl", "  Size ");
+		expect(shop(owl)?.optionName).toBe("Size");
+		expect(catalog.getAdminProduct(owl)?.optionSetting).toBe("Size");
+		// Blank goes back to the usual.
+		expect(shop(product(toys, "Option fox", "   "))?.optionName).toBe("Color");
+	});
+
+	test("flowers keep Theme, and a saved name waits for a ready category", () => {
+		const toys = addCategory("Option pastry", "ready");
+		const cake = product(toys, "Option cake", "Flavor");
+		const asBouquet = {
+			title: "Option cake",
+			description: "",
+			size: "" as const,
+			isVisible: true,
+			recipe: [],
+			variants: [style("Small")],
+		};
+		// Switched to bouquets (name left out: it stays as it is).
+		catalog.saveProduct(cake, { ...asBouquet, arrangement: "bouquet" });
+		expect(shop(cake)?.optionName).toBe("Theme");
+		expect(catalog.getAdminProduct(cake)?.optionSetting).toBe("Flavor");
+		catalog.saveProduct(cake, { ...asBouquet, arrangement: toys });
+		expect(shop(cake)?.optionName).toBe("Flavor");
+	});
+});

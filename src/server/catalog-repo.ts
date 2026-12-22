@@ -2,6 +2,7 @@ import {
 	type ArrangementTypeInfo,
 	DEFAULT_ARRANGEMENT,
 	orderedDetails,
+	productOptionName,
 	productTakesCards,
 } from "~/lib/arrangements";
 import { CUSTOM_PRODUCT_ID } from "~/lib/custom-bouquet";
@@ -33,6 +34,7 @@ interface BouquetRow {
 	arrangement: string | null;
 	is_visible: number;
 	cards: number | null;
+	option_name: string | null;
 	created_at: string;
 	notice_enabled: number;
 	notice_image: string;
@@ -159,6 +161,8 @@ export function listAdminProducts({
 				row.cards === null ? null : row.cards === 1,
 				category,
 			),
+			optionSetting: row.option_name,
+			optionName: productOptionName(row.option_name, category),
 			createdAt: row.created_at,
 			notice: {
 				enabled: row.notice_enabled === 1,
@@ -255,6 +259,7 @@ export function toPublicProduct(product: AdminProduct): Product {
 		...(product.readyMade ? { readyMade: true } : {}),
 		...(product.unwrapped ? { unwrapped: true } : {}),
 		cards: product.cards !== false,
+		...(product.optionName ? { optionName: product.optionName } : {}),
 		size: product.size,
 		...(product.notice.enabled && (product.notice.image || product.notice.text)
 			? {
@@ -361,6 +366,8 @@ export interface ProductInput {
 	variants: VariantInput[];
 	/** Cards & notes: null follows the category; left out, stays as it is. */
 	cards?: boolean | null;
+	/** What shoppers choose ("Size"): null or blank for the usual; left out, stays. */
+	optionName?: string | null;
 	/** Left out (seed scripts, say), the notice stays as it is. */
 	notice?: AdminProduct["notice"];
 }
@@ -444,6 +451,10 @@ export function saveProduct(
 				id,
 				cards: input.cards === null ? null : input.cards ? 1 : 0,
 			});
+		if (input.optionName !== undefined)
+			db.query(
+				"UPDATE signature_bouquets SET option_name = $name WHERE id = $id",
+			).run({ id, name: input.optionName?.trim() || null });
 		if (input.notice)
 			db.query(
 				`UPDATE signature_bouquets SET notice_enabled = $enabled,

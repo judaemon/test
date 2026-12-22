@@ -3,6 +3,7 @@ import {
 	type ArrangementTypeInfo,
 	DEFAULT_ARRANGEMENT,
 	DETAIL_VALUE_MAX,
+	OPTION_NAME_MAX,
 	READY_NAME_MAX,
 } from "~/lib/arrangements";
 import { productPhotoId, THUMB_WIDTH } from "~/lib/photos";
@@ -380,6 +381,19 @@ export const saveProductFn = createServerFn({ method: "POST" })
 				? {}
 				: {
 						cards: product.cards === null ? null : bool(product, "cards"),
+					}),
+			// What shoppers choose ("Size"); blank or null for the usual.
+			...(product.optionName === undefined
+				? {}
+				: {
+						optionName:
+							product.optionName === null
+								? null
+								: text(product, "optionName", {
+										label: "What shoppers choose",
+										max: OPTION_NAME_MAX,
+										required: false,
+									}) || null,
 					}),
 			...(product.notice === undefined
 				? {}

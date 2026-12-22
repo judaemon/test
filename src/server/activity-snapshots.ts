@@ -147,6 +147,8 @@ export function bouquetSnapshot(
 			product.size ? (sizes.get(product.size) ?? product.size) : "",
 		],
 		["visible", "Shown in the shop", yesNo(product.isVisible)],
+		["cards", "Card & note at checkout", yesNo(product.cards !== false)],
+		["optionName", "Shoppers choose a", product.optionName ?? ""],
 		["recipe", "Flowers", recipeText(product.recipe)],
 		["noticeOn", "Notice shown", yesNo(product.notice.enabled)],
 		["noticeText", "Notice text", product.notice.text],

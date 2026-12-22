@@ -121,6 +121,11 @@ export interface Product {
 	 * older copies: then only what florists make takes them.
 	 */
 	cards?: boolean;
+	/**
+	 * What shoppers choose between, e.g. "Color" or "Size"; older copies
+	 * leave it out, meaning "Theme".
+	 */
+	optionName?: string;
 	/** One of its type's sizes, e.g. Petite; empty if not set. */
 	size: BouquetSize | "";
 	variants: ProductVariant[];
@@ -155,6 +160,8 @@ export interface AdminProduct extends Omit<Product, "variants" | "notice"> {
 	isVisible: boolean;
 	/** Cards & notes as staff set them; null follows the category. */
 	cardsSetting: boolean | null;
+	/** What shoppers choose between as staff named it; null for the usual. */
+	optionSetting: string | null;
 	/** When the bouquet was added, ISO 8601; admin only. */
 	createdAt: string;
 	/** The default recipe, for styles without their own. */

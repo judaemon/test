@@ -189,6 +189,7 @@ function ProductPage() {
 							selectedId={activeVariant().id}
 							onSelect={selectVariant}
 							onPreview={preloadVariantImages}
+							optionName={product().optionName}
 						/>
 					</ProductInfo>
 				</div>

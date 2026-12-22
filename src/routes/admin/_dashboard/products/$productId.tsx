@@ -31,6 +31,11 @@ import {
 	DEFAULT_ARRANGEMENT,
 	DETAIL_VALUE_MAX,
 	findArrangementType,
+	OPTION_NAME_MAX,
+	OPTION_NAMES,
+	optionExample,
+	optionIsColor,
+	productOptionName,
 	productTakesCards,
 	READY_NAME_MAX,
 	sizesForType,
@@ -176,6 +181,8 @@ interface ProductDraft {
 	isVisible: boolean;
 	/** Card & note at checkout as set here; null follows the category. */
 	cards: boolean | null;
+	/** What shoppers choose on a ready-made item ("Size"); blank for Color. */
+	optionName: string;
 	recipe: RecipeDraft[];
 	variants: VariantDraft[];
 	/** Shown to shoppers who open the arrangement's page. */
@@ -221,6 +228,7 @@ function toDraft(
 			size: "",
 			isVisible: true,
 			cards: null,
+			optionName: "",
 			recipe: [newRecipeRow()],
 			variants: [newVariant()],
 			notice: { enabled: false, image: "", text: "" },
@@ -233,6 +241,7 @@ function toDraft(
 		size: product.size,
 		isVisible: product.isVisible,
 		cards: product.cardsSetting,
+		optionName: product.optionSetting ?? "",
 		notice: { ...product.notice },
 		recipe: toRecipeDraft(product.recipe),
 		variants: product.variants.map((v) => ({
@@ -293,6 +302,18 @@ function ProductEditor() {
 	const detailFields = () => category()?.detailFields ?? [];
 	/** Shoppers can add a card and note to it at checkout. */
 	const takesCards = () => productTakesCards(draft.cards, category());
+	/** What shoppers choose between: "Theme" for flowers, else "Color", "Size"… */
+	const optionName = () => productOptionName(draft.optionName, category());
+	/** The ready-made choices as Shopee and Lazada call them; styles for flowers. */
+	const vWord = () => (readyMade() ? "variation" : "style");
+	const VWord = () => (readyMade() ? "Variation" : "Style");
+	/** Shows the field to type a name other than the usual ones. */
+	const [otherOption, setOtherOption] = createSignal(false);
+	const optionPreset = () =>
+		!otherOption() &&
+		(OPTION_NAMES as readonly string[]).find(
+			(name) => name.toLowerCase() === optionName().toLowerCase(),
+		);
 	/** What one of these is called, e.g. "bouquet" or "Lego flower". */
 	const noun = () => categoryNoun(category()) || "product";
 	/**
@@ -336,6 +357,7 @@ function ProductEditor() {
 	);
 	const [saving, setSaving] = createSignal(false);
 	let nameInput: HTMLInputElement | undefined;
+	let otherInput: HTMLInputElement | undefined;
 	// What the shop sees right now (the draft may have unsaved changes).
 	const savedVisible = () => loaded()?.isVisible ?? true;
 	const [uploading, setUploading] = createSignal<string | null>(null);
@@ -649,6 +671,7 @@ function ProductEditor() {
 							: "",
 						isVisible: draft.isVisible,
 						cards: draft.cards,
+						optionName: draft.optionName.trim() || null,
 						notice: { ...draft.notice },
 						recipe: recipeToSave(draft.recipe),
 						variants: draft.variants.map((v) => ({
@@ -1074,12 +1097,91 @@ function ProductEditor() {
 						</section>
 					</Show>
 
-					<h2 class="text-lg font-semibold">Styles</h2>
-					<p class="mb-3 text-sm text-petal-900/60">
-						The versions shoppers pick between, e.g. Pink and Cream
-						{readyMade() ? ", or White and Yellow" : ""}. The shop calls them
-						themes. One is enough if there’s only one.
-					</p>
+					<Show
+						when={readyMade()}
+						fallback={
+							<>
+								<h2 class="text-lg font-semibold">Styles</h2>
+								<p class="mb-3 text-sm text-petal-900/60">
+									The versions shoppers pick between, e.g. Pink and Cream. The
+									shop calls them themes. One is enough if there’s only one.
+								</p>
+							</>
+						}
+					>
+						<h2 class="text-lg font-semibold">Variations</h2>
+						<p class="mb-3 text-sm text-petal-900/60">
+							The choices shoppers pick from before adding it to their bag, like
+							on Shopee or Lazada. Each has its own price, stock and photos. One
+							is enough if there’s only one.
+						</p>
+						<fieldset class={cn(adminCard, "mb-4 p-5")}>
+							<legend class="sr-only">What shoppers choose</legend>
+							<p class="mb-3 text-sm font-medium" aria-hidden="true">
+								Shoppers choose a
+							</p>
+							<div class="flex flex-wrap gap-2">
+								<For each={OPTION_NAMES}>
+									{(name) => (
+										<button
+											type="button"
+											aria-pressed={optionPreset() === name}
+											onClick={() => {
+												setOtherOption(false);
+												setDraft("optionName", name === "Color" ? "" : name);
+											}}
+											class={cn(
+												"inline-flex h-10 items-center rounded-full border px-4 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-petal-500 sm:h-9",
+												optionPreset() === name
+													? "border-petal-700 bg-petal-700 font-medium text-white"
+													: "border-petal-200 text-petal-900/80 hover:border-petal-500 hover:bg-petal-50",
+											)}
+										>
+											{name}
+										</button>
+									)}
+								</For>
+								<button
+									type="button"
+									aria-pressed={!optionPreset()}
+									onClick={() => {
+										// A usual name picked before isn't kept to type over.
+										if (optionPreset()) setDraft("optionName", "");
+										setOtherOption(true);
+										queueMicrotask(() => otherInput?.focus());
+									}}
+									class={cn(
+										"inline-flex h-10 items-center rounded-full border px-4 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-petal-500 sm:h-9",
+										!optionPreset()
+											? "border-petal-700 bg-petal-700 font-medium text-white"
+											: "border-dashed border-petal-300 text-petal-900/80 hover:border-petal-500 hover:bg-petal-50",
+									)}
+								>
+									Something else
+								</button>
+							</div>
+							<Show when={!optionPreset()}>
+								<Field label="Name it" class="mt-4 max-w-xs">
+									<input
+										ref={otherInput}
+										value={draft.optionName}
+										onInput={(e) =>
+											setDraft("optionName", e.currentTarget.value)
+										}
+										maxLength={OPTION_NAME_MAX}
+										placeholder="e.g. Scent"
+										class={adminInput}
+									/>
+								</Field>
+							</Show>
+							<p class="mt-3 text-xs text-petal-900/60">
+								The shop will show “{optionName()}:” above the choices
+								{optionIsColor(optionName())
+									? ", as color dots."
+									: ", as buttons with their names."}
+							</p>
+						</fieldset>
+					</Show>
 
 					<div class="flex flex-col gap-4">
 						<Index each={draft.variants}>
@@ -1094,17 +1196,20 @@ function ProductEditor() {
 											openedColor() === variant().id &&
 											"ring-2 ring-petal-500",
 									)}
-									aria-label={variant().colorName || `Style ${index + 1}`}
+									aria-label={variant().colorName || `${VWord()} ${index + 1}`}
 								>
 									<p class="mb-4 font-semibold">
-										{variant().colorName.trim() || "New style"}
+										{variant().colorName.trim() || `New ${vWord()}`}
 										<span class="font-normal text-petal-900/55">
 											{" "}
-											· style {index + 1} of {draft.variants.length}
+											· {vWord()} {index + 1} of {draft.variants.length}
 										</span>
 									</p>
 									<div class="grid gap-4 sm:grid-cols-6">
-										<Field label="Style name" class="sm:col-span-3">
+										<Field
+											label={readyMade() ? optionName() : "Style name"}
+											class="sm:col-span-3"
+										>
 											<input
 												value={variant().colorName}
 												onInput={(e) =>
@@ -1114,7 +1219,13 @@ function ProductEditor() {
 												}
 												maxLength={40}
 												required
-												placeholder="e.g. Pink"
+												placeholder={
+													readyMade()
+														? optionExample(optionName())
+															? `e.g. ${optionExample(optionName())}`
+															: ""
+														: "e.g. Pink"
+												}
 												aria-invalid={
 													styleNameRepeated(index) ? "true" : undefined
 												}
@@ -1122,64 +1233,66 @@ function ProductEditor() {
 											/>
 											<Show when={styleNameRepeated(index)}>
 												<p role="alert" class="text-xs text-destructive">
-													Another style has this name.
+													Another {vWord()} has this name.
 												</p>
 											</Show>
 										</Field>
-										<div class="flex flex-col gap-1.5 sm:col-span-3">
-											<span class="text-sm font-medium">Swatch</span>
-											<span class="flex items-center gap-2">
-												<input
-													type="color"
-													value={variant().colorHex}
-													onInput={(e) =>
-														updateVariant(index, {
-															colorHex: e.currentTarget.value,
-														})
-													}
-													aria-label={`Swatch color for ${variant().colorName || "this style"}`}
-													class="h-10 w-12 cursor-pointer rounded-lg border border-petal-200 bg-white p-1"
-												/>
-												<Show when={variant().colorHex2}>
+										<Show when={!readyMade() || optionIsColor(optionName())}>
+											<div class="flex flex-col gap-1.5 sm:col-span-3">
+												<span class="text-sm font-medium">Swatch</span>
+												<span class="flex items-center gap-2">
 													<input
 														type="color"
-														value={variant().colorHex2}
+														value={variant().colorHex}
 														onInput={(e) =>
 															updateVariant(index, {
-																colorHex2: e.currentTarget.value,
+																colorHex: e.currentTarget.value,
 															})
 														}
-														aria-label={`Second swatch color for ${variant().colorName || "this style"}`}
+														aria-label={`Swatch color for ${variant().colorName || "this style"}`}
 														class="h-10 w-12 cursor-pointer rounded-lg border border-petal-200 bg-white p-1"
 													/>
-												</Show>
-												<span
-													aria-hidden="true"
-													class="size-7 shrink-0 rounded-full border border-black/10"
-													style={{
-														background: swatchBackground(
-															variant().colorHex,
-															variant().colorHex2,
-														),
-													}}
-												/>
-											</span>
-											<label class="flex items-center gap-1.5 text-xs text-petal-900/70">
-												<input
-													type="checkbox"
-													checked={!!variant().colorHex2}
-													onChange={(e) =>
-														updateVariant(index, {
-															colorHex2: e.currentTarget.checked
-																? "#ffffff"
-																: "",
-														})
-													}
-													class="accent-petal-700"
-												/>
-												Two colors
-											</label>
-										</div>
+													<Show when={variant().colorHex2}>
+														<input
+															type="color"
+															value={variant().colorHex2}
+															onInput={(e) =>
+																updateVariant(index, {
+																	colorHex2: e.currentTarget.value,
+																})
+															}
+															aria-label={`Second swatch color for ${variant().colorName || "this style"}`}
+															class="h-10 w-12 cursor-pointer rounded-lg border border-petal-200 bg-white p-1"
+														/>
+													</Show>
+													<span
+														aria-hidden="true"
+														class="size-7 shrink-0 rounded-full border border-black/10"
+														style={{
+															background: swatchBackground(
+																variant().colorHex,
+																variant().colorHex2,
+															),
+														}}
+													/>
+												</span>
+												<label class="flex items-center gap-1.5 text-xs text-petal-900/70">
+													<input
+														type="checkbox"
+														checked={!!variant().colorHex2}
+														onChange={(e) =>
+															updateVariant(index, {
+																colorHex2: e.currentTarget.checked
+																	? "#ffffff"
+																	: "",
+															})
+														}
+														class="accent-petal-700"
+													/>
+													Two colors
+												</label>
+											</div>
+										</Show>
 										<Field label="Price (₱)" class="sm:col-span-2">
 											<input
 												type="number"
@@ -1520,7 +1633,7 @@ function ProductEditor() {
 												}
 											/>
 											<p class="mt-1 text-xs text-petal-900/55">
-												When on, the shop shows a note under this style’s
+												When on, the shop shows a note under this {vWord()}’s
 												photos. Turn it off if the photos weren’t edited with
 												AI.
 											</p>
@@ -1531,7 +1644,7 @@ function ProductEditor() {
 													<li class="group relative w-36">
 														<ZoomableImage
 															src={image}
-															alt={`${variant().colorName || "Style"}, view ${imageIndex() + 1}`}
+															alt={`${variant().colorName || VWord()}, view ${imageIndex() + 1}`}
 															caption={variant().colorName}
 															class="size-36 rounded-xl border border-petal-100 bg-petal-50 object-cover"
 														/>
@@ -1661,7 +1774,7 @@ function ProductEditor() {
 											when={draft.variants.length > 1}
 											fallback={
 												<span class="text-xs text-petal-900/50">
-													Every product needs at least one style.
+													Every product needs at least one {vWord()}.
 												</span>
 											}
 										>
@@ -1677,7 +1790,7 @@ function ProductEditor() {
 															)
 														}
 													>
-														Remove style
+														Remove {vWord()}
 													</button>
 												}
 											>
@@ -1692,7 +1805,7 @@ function ProductEditor() {
 														)
 													}
 												>
-													Remove style
+													Remove {vWord()}
 												</ConfirmButton>
 											</Show>
 										</Show>
@@ -1720,7 +1833,7 @@ function ProductEditor() {
 									<ConfirmButton
 										class={cn(adminButton.danger, barButton)}
 										title={`Delete ${draft.title || `this ${noun()}`}?`}
-										description="This removes it and all its styles from the shop for good. Past orders keep their details and photos."
+										description={`This removes it and all its ${vWord()}s from the shop for good. Past orders keep their details and photos.`}
 										confirmLabel="Delete"
 										onConfirm={async () => {
 											try {
@@ -1743,8 +1856,8 @@ function ProductEditor() {
 									class={cn(adminButton.secondary, barButton, "mr-auto")}
 									onClick={addStyle}
 								>
-									+ <span class="hidden sm:inline">Add style</span>
-									<span class="sm:hidden">Style</span>
+									+ <span class="hidden sm:inline">Add {vWord()}</span>
+									<span class="sm:hidden">{VWord()}</span>
 								</button>
 								<Link
 									to="/admin/products"
