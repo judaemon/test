@@ -1,9 +1,9 @@
 import { createFileRoute, Link, notFound } from "@tanstack/solid-router";
 import { For, Show } from "solid-js";
-
 import { pillPrimary } from "~/components/cart/cart-sheet";
 import { PaymentNotice } from "~/components/checkout/payment-notice";
 import { CompanyLabel } from "~/components/order/company-label";
+import { LineDetails } from "~/components/order/line-details";
 import { PaymentStatusPill } from "~/components/order/payment-status";
 import { PreorderTag } from "~/components/product/preorder-tag";
 import {
@@ -352,6 +352,7 @@ function OrderConfirmation() {
 										<span class="block text-sm text-petal-900/60">
 											{styleLabel(line)} · Qty {line.quantity}
 										</span>
+										<LineDetails line={line} class="text-petal-900/60" />
 										<Show when={line.preorder}>
 											<PreorderTag readyBy={line.readyBy} class="mt-1" />
 										</Show>

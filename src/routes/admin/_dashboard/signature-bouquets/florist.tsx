@@ -77,6 +77,8 @@ function FloristListPage() {
 		data()
 			.products.filter(
 				(product) =>
+					// Ready-made items aren't made, so florists don't need them.
+					!product.readyMade &&
 					(includeHidden() || product.isVisible) &&
 					(!chosenTypes().length ||
 						chosenTypes().includes(product.arrangement)) &&
@@ -242,7 +244,7 @@ function FloristListPage() {
 					</Show>
 					<div class="flex flex-wrap items-center gap-2">
 						<span class="mr-1 text-sm font-medium">Type</span>
-						<For each={types()}>
+						<For each={types().filter((type) => type.kind === "made")}>
 							{(type) => (
 								<button
 									type="button"

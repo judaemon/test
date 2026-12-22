@@ -43,7 +43,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
 		items: [
 			{
 				to: "/admin/signature-bouquets",
-				label: "Floral arrangements",
+				label: "Products",
 				icon: AdminIcons.products,
 				permission: "catalog.view",
 			},
@@ -73,7 +73,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
 			},
 			{
 				to: "/admin/arrangement-types",
-				label: "Arrangement types",
+				label: "Categories",
 				icon: AdminIcons.types,
 				permission: "catalog.view",
 			},

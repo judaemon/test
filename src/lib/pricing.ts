@@ -25,7 +25,12 @@ import {
 	type PublicSale,
 } from "~/lib/sale";
 import type { WrapperStatus } from "~/types/order";
-import type { Product, ProductVariant, RecipeItem } from "~/types/product";
+import type {
+	Product,
+	ProductDetail,
+	ProductVariant,
+	RecipeItem,
+} from "~/types/product";
 
 export interface CartLine {
 	productId: string;
@@ -57,6 +62,22 @@ export interface PricedLine {
 	wrapperStatus?: WrapperStatus;
 	/** Its arrangement type's id when ordered, e.g. "corsage"; older orders lack it. */
 	arrangement?: string;
+	/**
+	 * Its category's name when ordered, e.g. "Lego flower", so the order still
+	 * reads right after the category is renamed or deleted. Older orders lack it.
+	 */
+	categoryName?: string;
+	/**
+	 * False for a ready-made item (Lego flowers, a stuffed toy), picked from
+	 * stock rather than made by a florist: as its category said when ordered,
+	 * so changing the category later doesn't move it on or off florist sheets.
+	 * Missing (older orders, built bouquets) means made by a florist.
+	 */
+	madeByFlorist?: boolean;
+	/** Whether it has a wrapper to make, as when ordered; see `lineHasWrapper`. */
+	wrapped?: boolean;
+	/** The style's details when ordered, e.g. Pieces · 179. */
+	details?: ProductDetail[];
 	/** Orders added from a chat: where the customer contacted the owner. */
 	contactPlatform?: ContactPlatform;
 	/** The design, for built bouquets, so they can be ordered again. */
@@ -150,18 +171,30 @@ export function priceCart(
 		currency = product.currency;
 		const unitPrice = getVariantPrice(product, variant);
 		const maxQuantity = getMaxQuantity(variant);
+		// Ready-made items have no flowers or wrapper to copy, even if some
+		// are stored from before their category changed.
+		const made = !product.readyMade;
+		const wrapped = made && !product.unwrapped;
 		const item: PricedLine = {
 			productId: product.id,
 			variantId: variant.id,
 			title: product.title,
 			arrangement: product.arrangement,
+			...(product.categoryName ? { categoryName: product.categoryName } : {}),
+			madeByFlorist: made,
+			wrapped,
 			colorName: variant.colorName,
 			colorHex: variant.colorHex,
 			colorHex2: variant.colorHex2,
 			sku: variant.sku,
 			image: variant.images[0],
-			recipe: variant.recipe,
-			wrapperColor: variant.wrapperColor,
+			...(made ? { recipe: variant.recipe } : {}),
+			...(wrapped && variant.wrapperColor
+				? { wrapperColor: variant.wrapperColor }
+				: {}),
+			...(variant.details?.length
+				? { details: variant.details.map((d) => ({ ...d })) }
+				: {}),
 			...(variant.preorder ? { preorder: true } : {}),
 			...(variant.preorder && preorderReadyDate(variant)
 				? { readyBy: preorderReadyDate(variant) }

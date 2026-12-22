@@ -253,8 +253,8 @@ function InventoryPage() {
 			{/* Stays in view on big screens; on an iPad or phone it would leave too little room for the list. */}
 			<div class="flow-root roomy:sticky roomy:top-16 roomy:z-10 roomy:-mx-8 roomy:-mt-3 roomy:bg-cream roomy:px-8 roomy:pt-3">
 				<PageHeader
-					title="Floral arrangements"
-					description="Changes here save straight away. Show in shop lists or hides the whole bouquet; a style that isn’t Available stays listed but can’t be ordered."
+					title="Products"
+					description="Everything the shop sells, in every category. Changes here save straight away. Show in shop lists or hides the whole product; a style that isn’t Available stays listed but can’t be ordered."
 					actions={
 						<>
 							<Show when={canEdit()}>
@@ -300,9 +300,15 @@ function InventoryPage() {
 								<Link
 									to="/admin/signature-bouquets/$productId"
 									params={{ productId: "new" }}
+									// Looking at one category: the new product starts in it.
+									search={
+										parseList(search().type).length === 1
+											? { type: parseList(search().type)[0] }
+											: {}
+									}
 									class={adminButton.primary}
 								>
-									+ New arrangement
+									+ New product
 								</Link>
 							</Show>
 						</>
@@ -332,11 +338,11 @@ function InventoryPage() {
 				<ListToolbar
 					query={search().q ?? ""}
 					onQuery={(q) => setSearch({ q: q || undefined })}
-					placeholder="Arrangement or style name"
+					placeholder="Product or style name"
 					filters={[
 						filterOf(
 							"type",
-							"Type",
+							"Category",
 							arrangementTypes().map((type) => ({
 								key: type.id,
 								label: type.pluralName,
@@ -379,8 +385,8 @@ function InventoryPage() {
 					}}
 					summary={
 						filtered()
-							? `${visible().length} of ${products.length} arrangements`
-							: `${products.length} arrangements`
+							? `${visible().length} of ${products.length} products`
+							: `${products.length} products`
 					}
 					filtered={filtered()}
 					onClear={() =>
@@ -725,26 +731,37 @@ function VariantRow(props: {
 								{props.variant.colorName}
 							</Link>
 						</p>
-						<p class="mt-0.5 flex flex-wrap gap-x-1.5 text-xs text-petal-900/60">
-							<span>
-								{props.variant.wrapperColor
-									? `${props.variant.wrapperColor} ${
-											wrapperNames(props.variant.wrapperColor).length > 1
-												? "wrappers"
-												: "wrapper"
-										}`
-									: "No wrapper"}
-							</span>
-							<span aria-hidden="true">·</span>
-							<Show
-								when={mainFlower(props.variant.recipe)}
-								fallback={
-									<span class="text-warning-foreground">No recipe yet</span>
-								}
-							>
-								{(main) => <span>{formatRecipeItem(main())}</span>}
-							</Show>
-						</p>
+						<Show
+							when={!props.product.readyMade}
+							fallback={
+								<p class="mt-0.5 text-xs text-petal-900/60">
+									{props.variant.details
+										?.map((d) => `${d.label}: ${d.value}`)
+										.join(" · ") || "Ready-made, from stock"}
+								</p>
+							}
+						>
+							<p class="mt-0.5 flex flex-wrap gap-x-1.5 text-xs text-petal-900/60">
+								<span>
+									{props.variant.wrapperColor
+										? `${props.variant.wrapperColor} ${
+												wrapperNames(props.variant.wrapperColor).length > 1
+													? "wrappers"
+													: "wrapper"
+											}`
+										: "No wrapper"}
+								</span>
+								<span aria-hidden="true">·</span>
+								<Show
+									when={mainFlower(props.variant.recipe)}
+									fallback={
+										<span class="text-warning-foreground">No recipe yet</span>
+									}
+								>
+									{(main) => <span>{formatRecipeItem(main())}</span>}
+								</Show>
+							</p>
+						</Show>
 					</div>
 				</div>
 			</td>

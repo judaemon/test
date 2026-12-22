@@ -1,4 +1,8 @@
-import { DEFAULT_ARRANGEMENT } from "~/lib/arrangements";
+import {
+	type ArrangementTypeInfo,
+	DEFAULT_ARRANGEMENT,
+	orderedDetails,
+} from "~/lib/arrangements";
 import { CUSTOM_PRODUCT_ID } from "~/lib/custom-bouquet";
 import { sameRecipe } from "~/lib/flowers";
 import { WRAPPER_JOIN } from "~/lib/product";
@@ -10,6 +14,7 @@ import type {
 	Product,
 	RecipeItem,
 } from "~/types/product";
+import { listArrangementTypes, parseDetails } from "./arrangement-types-repo";
 import { updateBouquetSlug } from "./bouquet-slugs";
 import { slugify, uniqueSlug } from "./bouquet-tables";
 import { fromCents, getDb, nowIso, toCents } from "./db";
@@ -51,6 +56,7 @@ interface StyleRow {
 	image_tags: string;
 	image_captions: string;
 	ai_photos: number;
+	details: string;
 }
 
 /** One of a style's wrappers, in order. */
@@ -107,8 +113,13 @@ export function listAdminProducts({
 			.all() as RecipeRow[];
 	const styleRecipes = readRecipes("style_flowers", "style_id");
 	const bouquetRecipes = readRecipes("bouquet_flowers", "bouquet_id");
+	const categories = new Map(
+		listArrangementTypes().map((type) => [type.id, type]),
+	);
 	return bouquets.map((row) => {
 		const size = row.size_id ?? "";
+		const arrangement = row.arrangement ?? DEFAULT_ARRANGEMENT;
+		const category = categories.get(arrangement);
 		const recipe = toRecipe(bouquetRecipes, row.id);
 		const variants = styles
 			.filter((style) => style.bouquet_id === row.id)
@@ -120,6 +131,7 @@ export function listAdminProducts({
 					recipe,
 					styleRecipes,
 					styleWrappers.filter((w) => w.style_id === style.id),
+					category,
 				),
 			);
 		return {
@@ -132,7 +144,12 @@ export function listAdminProducts({
 				? Math.min(...variants.map((v) => v.price ?? 0))
 				: 0,
 			currency: "PHP",
-			arrangement: row.arrangement ?? DEFAULT_ARRANGEMENT,
+			arrangement,
+			...(category ? { categoryName: category.name } : {}),
+			...(category?.kind === "ready" ? { readyMade: true } : {}),
+			...(category?.kind === "made" && !category.hasWrapper
+				? { unwrapped: true }
+				: {}),
 			size,
 			isVisible: row.is_visible === 1,
 			createdAt: row.created_at,
@@ -165,8 +182,11 @@ function toVariant(
 	bouquetRecipe: RecipeItem[],
 	styleRecipes: RecipeRow[],
 	wrappers: StyleWrapperRow[],
+	category: ArrangementTypeInfo | undefined,
 ): AdminVariant {
 	const ownRecipe = toRecipe(styleRecipes, row.id);
+	const detailValues = parseDetails(row.details);
+	const details = orderedDetails(category?.detailFields ?? [], detailValues);
 	const isAvailable = row.is_available === 1;
 	const readyStock = row.stock_quantity ?? undefined;
 	const preorderSlots = row.preorder_slots ?? undefined;
@@ -205,6 +225,8 @@ function toVariant(
 		wrapperColor: wrappers.map((w) => w.name).join(WRAPPER_JOIN),
 		wrapperIds: wrappers.map((w) => w.wrapper_id),
 		aiPhotos: row.ai_photos === 1,
+		detailValues,
+		...(details.length ? { details } : {}),
 	};
 }
 
@@ -222,6 +244,9 @@ export function toPublicProduct(product: AdminProduct): Product {
 		basePrice: product.basePrice,
 		currency: product.currency,
 		arrangement: product.arrangement,
+		...(product.categoryName ? { categoryName: product.categoryName } : {}),
+		...(product.readyMade ? { readyMade: true } : {}),
+		...(product.unwrapped ? { unwrapped: true } : {}),
 		size: product.size,
 		...(product.notice.enabled && (product.notice.image || product.notice.text)
 			? {
@@ -239,12 +264,23 @@ export function toPublicProduct(product: AdminProduct): Product {
 				takesPreorders: _takesPreorders,
 				preorderSlots: _preorderSlots,
 				hasOwnRecipe: _hasOwnRecipe,
+				detailValues: _detailValues,
 				readyInDays,
 				readyOn,
-				...variant
-			}) =>
+				...stored
+			}) => {
+				// Flowers and wrappers kept from before it was ready-made aren't
+				// shown or ordered; they stay stored in case it changes back.
+				const variant = product.readyMade
+					? { ...stored, recipe: [], wrapperColor: "" }
+					: product.unwrapped
+						? { ...stored, wrapperColor: "" }
+						: stored;
 				// The shop only needs when pre-orders are ready while it's one.
-				variant.preorder ? { ...variant, readyInDays, readyOn } : variant,
+				return variant.preorder
+					? { ...variant, readyInDays, readyOn }
+					: variant;
+			},
 		),
 	};
 }
@@ -299,6 +335,8 @@ export interface VariantInput {
 	wrapperIds: string[];
 	/** Starts on when left out. */
 	aiPhotos?: boolean;
+	/** By label, as its category asks; left out, they stay as they are. */
+	details?: Record<string, string>;
 }
 
 export interface ProductInput {
@@ -431,10 +469,10 @@ export function saveProduct(
 		const upsert = db.query(
 			`INSERT INTO bouquet_styles (id, bouquet_id, slug, name, color_hex, color_hex2, price_cents, is_available,
 			   stock_quantity, takes_preorders, preorder_slots, preorder_days, preorder_date,
-			   images, image_tags, image_captions, ai_photos, wrapper_id, sort)
+			   images, image_tags, image_captions, ai_photos, wrapper_id, details, sort)
 			 VALUES ($id, $bouquetId, $slug, $name, $colorHex, $colorHex2, $price, $available,
 			   $stock, $takesPreorders, $preorderSlots, $readyInDays, $readyOn,
-			   $images, $imageTags, $imageCaptions, $aiPhotos, $wrapperId, $sort)
+			   $images, $imageTags, $imageCaptions, $aiPhotos, $wrapperId, $details, $sort)
 			 ON CONFLICT (id) DO UPDATE SET slug = excluded.slug, name = excluded.name,
 			   color_hex = excluded.color_hex, color_hex2 = excluded.color_hex2, price_cents = excluded.price_cents,
 			   is_available = excluded.is_available, stock_quantity = excluded.stock_quantity,
@@ -442,7 +480,7 @@ export function saveProduct(
 			   preorder_days = excluded.preorder_days, preorder_date = excluded.preorder_date,
 			   images = excluded.images, image_tags = excluded.image_tags,
 			   image_captions = excluded.image_captions, ai_photos = excluded.ai_photos,
-			   wrapper_id = excluded.wrapper_id, sort = excluded.sort`,
+			   wrapper_id = excluded.wrapper_id, details = excluded.details, sort = excluded.sort`,
 		);
 		const clearRecipe = db.query(
 			"DELETE FROM style_flowers WHERE style_id = $styleId",
@@ -453,6 +491,9 @@ export function saveProduct(
 		const addWrapper = db.query(
 			`INSERT INTO style_wrappers (style_id, wrapper_id, sort)
 			 VALUES ($styleId, $wrapperId, $sort)`,
+		);
+		const storedDetails = db.query(
+			"SELECT details FROM bouquet_styles WHERE id = $styleId",
 		);
 		const addFlower = db.query(
 			`INSERT INTO style_flowers (style_id, flower_color_id, count, is_filler, sort)
@@ -465,6 +506,15 @@ export function saveProduct(
 					: uniqueSlug(slugify(variant.colorName), taken);
 			const styleId = existing.get(slug) ?? crypto.randomUUID();
 			kept.add(styleId);
+			// Details the category no longer asks for are kept, unshown, so
+			// asking for them again brings them back.
+			const before = parseDetails(
+				(storedDetails.get({ styleId }) as { details: string } | null)
+					?.details ?? "{}",
+			);
+			const details = { ...before, ...(variant.details ?? {}) };
+			for (const [label, value] of Object.entries(details))
+				if (!value.trim()) delete details[label];
 			upsert.run({
 				id: styleId,
 				bouquetId: id,
@@ -486,6 +536,7 @@ export function saveProduct(
 				aiPhotos: variant.aiPhotos === false ? 0 : 1,
 				// The first, for older code and snapshots that read only one.
 				wrapperId: variant.wrapperIds[0] ?? null,
+				details: JSON.stringify(details),
 				sort: index,
 			});
 			clearWrappers.run({ styleId });

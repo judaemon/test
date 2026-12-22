@@ -1,5 +1,10 @@
 import { createServerFn } from "@tanstack/solid-start";
-import { DEFAULT_ARRANGEMENT } from "~/lib/arrangements";
+import {
+	type ArrangementTypeInfo,
+	DEFAULT_ARRANGEMENT,
+	DETAIL_VALUE_MAX,
+	READY_NAME_MAX,
+} from "~/lib/arrangements";
 import { productPhotoId, THUMB_WIDTH } from "~/lib/photos";
 import { flowerCodeKey, isPhotoTag, PHOTO_CAPTION_MAX } from "~/lib/product";
 import { WATERMARK_VERSION } from "~/lib/watermark";
@@ -152,7 +157,38 @@ export const setProductVisibleFn = createServerFn({ method: "POST" })
 		return after ?? null;
 	});
 
-function parseVariant(raw: unknown, index: number): VariantInput {
+/**
+ * A style's details: only the ones its category asks for, each a short
+ * line; blank clears it.
+ */
+function parseDetails(
+	raw: unknown,
+	fields: readonly string[],
+	label: string,
+): Record<string, string> {
+	if (raw === undefined || raw === null) return {};
+	const source = asRecord(raw);
+	const details: Record<string, string> = {};
+	for (const field of fields) {
+		const value = source[field];
+		if (value === undefined) continue;
+		if (typeof value !== "string")
+			throw new InputError(`${label} ${field} isn’t valid.`);
+		const clean = value.replace(/\s+/g, " ").trim();
+		if (clean.length > DETAIL_VALUE_MAX)
+			throw new InputError(
+				`${label} ${field} must be ${DETAIL_VALUE_MAX} characters or fewer.`,
+			);
+		details[field] = clean;
+	}
+	return details;
+}
+
+function parseVariant(
+	raw: unknown,
+	index: number,
+	category: ArrangementTypeInfo | undefined,
+): VariantInput {
 	const source = asRecord(raw);
 	const label = `Style ${index + 1}`;
 	const colorHex = text(source, "colorHex", {
@@ -218,6 +254,7 @@ function parseVariant(raw: unknown, index: number): VariantInput {
 		imageCaptions,
 		recipe: parseRecipe(source.recipe, label),
 		wrapperIds: wrapperIds(source, label),
+		details: parseDetails(source.details, category?.detailFields ?? [], label),
 	};
 }
 
@@ -255,15 +292,24 @@ function parseNotice(raw: unknown) {
 	return { enabled, image, text: words };
 }
 
-/** Bouquets are named after girls, e.g. "Odette", "Mary Ann" or "Corsage 1". */
-function bouquetName(source: Record<string, unknown>) {
-	const name = text(source, "title", { label: "Name", max: 30 }).replace(
-		/\s+/g,
-		" ",
-	);
-	if (!/^\p{L}[\p{L}\p{N} '.-]*$/u.test(name))
+/**
+ * Bouquets are named after girls, e.g. "Odette", "Mary Ann" or "Corsage 1".
+ * Ready-made items say what they are, so they get more room and a few more
+ * marks, e.g. "Sunflower Lego bouquet (179 pcs)".
+ */
+function bouquetName(source: Record<string, unknown>, readyMade: boolean) {
+	const name = text(source, "title", {
+		label: "Name",
+		max: readyMade ? READY_NAME_MAX : 30,
+	}).replace(/\s+/g, " ");
+	const allowed = readyMade
+		? /^\p{L}[\p{L}\p{N} '.&(),+/-]*$/u
+		: /^\p{L}[\p{L}\p{N} '.-]*$/u;
+	if (!allowed.test(name))
 		throw new InputError(
-			"The name should start with a letter, like Odette or Corsage 1.",
+			readyMade
+				? "The name should start with a letter and use letters, numbers, spaces or ' . & ( ) , + / -."
+				: "The name should start with a letter, like Odette or Corsage 1.",
 		);
 	return name;
 }
@@ -302,18 +348,21 @@ export const saveProductFn = createServerFn({ method: "POST" })
 		const rawVariants = Array.isArray(product.variants) ? product.variants : [];
 		if (rawVariants.length === 0)
 			throw new InputError("Add at least one style.");
+		const categories = listArrangementTypes();
+		const arrangement = oneOf(
+			product.arrangement ?? DEFAULT_ARRANGEMENT,
+			categories.map((type) => type.id),
+			"Category",
+		);
+		const category = categories.find((type) => type.id === arrangement);
 		const parsed: ProductInput = {
-			title: bouquetName(product),
+			title: bouquetName(product, category?.kind === "ready"),
 			description: text(product, "description", {
 				label: "Description",
 				max: 2000,
 				required: false,
 			}),
-			arrangement: oneOf(
-				product.arrangement ?? DEFAULT_ARRANGEMENT,
-				listArrangementTypes().map((type) => type.id),
-				"Type",
-			),
+			arrangement,
 			size: product.size
 				? oneOf(
 						product.size,
@@ -323,7 +372,9 @@ export const saveProductFn = createServerFn({ method: "POST" })
 				: "",
 			isVisible: bool(product, "isVisible"),
 			recipe: parseRecipe(product.recipe, "Bouquet"),
-			variants: rawVariants.map(parseVariant),
+			variants: rawVariants.map((raw, index) =>
+				parseVariant(raw, index, category),
+			),
 			...(product.notice === undefined
 				? {}
 				: { notice: parseNotice(product.notice) }),
@@ -342,7 +393,7 @@ export const saveProductFn = createServerFn({ method: "POST" })
 		);
 		if (other)
 			throw new InputError(
-				`There’s already a bouquet called “${other.title}”.`,
+				`There’s already a product called “${other.title}”.`,
 			);
 		const seen = new Set<string>();
 		for (const variant of data.product.variants) {

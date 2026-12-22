@@ -174,8 +174,12 @@ function ProductPage() {
 						<Show when={activeVariant().aiPhotos}>
 							<p class="mt-3 text-xs leading-relaxed text-petal-900/65">
 								<span class="font-medium">Note:</span> Photos feature our
-								actual, real flower arrangements. Backgrounds have been
-								digitally enhanced using AI for a professional studio aesthetic.
+								actual,{" "}
+								{product().readyMade
+									? "real items"
+									: "real flower arrangements"}
+								. Backgrounds have been digitally enhanced using AI for a
+								professional studio aesthetic.
 							</p>
 						</Show>
 					</div>

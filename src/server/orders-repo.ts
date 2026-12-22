@@ -1,3 +1,4 @@
+import { lineHasWrapper, lineMadeByFlorist } from "~/lib/arrangements";
 import { hasContent, lineKey, orderCards } from "~/lib/bouquet-messages";
 import { CIVILIAN } from "~/lib/cadets";
 import type { CheckoutDetails } from "~/lib/checkout";
@@ -1295,11 +1296,13 @@ export function syncOrderRecipes(
 			let changedHere = 0;
 			const lines = order.lines.map((line) => {
 				const style = styles.get(lineKey(line));
-				if (!style) return line;
+				// Ready-made items, as ordered, have no flowers to follow.
+				if (!style || !lineMadeByFlorist(line)) return line;
 				const newRecipe =
 					style.recipe.length > 0 &&
 					recipeKey(style.recipe) !== recipeKey(line.recipe ?? []);
-				const newWrapper = !line.wrapperColor && !!style.wrapperColor;
+				const newWrapper =
+					!line.wrapperColor && !!style.wrapperColor && lineHasWrapper(line);
 				if (!newRecipe && !newWrapper) return line;
 				changedHere += line.quantity;
 				return {
@@ -1355,7 +1358,13 @@ export function assignFlorist(
 			for (const ref of refs) {
 				const index = lines.findIndex((line) => lineKey(line) === ref.lineKey);
 				const line = lines[index];
-				if (!line || ref.unit < 0 || ref.unit >= line.quantity) {
+				// Ready-made items are picked from stock: no florist makes them.
+				if (
+					!line ||
+					ref.unit < 0 ||
+					ref.unit >= line.quantity ||
+					(!!floristId && !lineMadeByFlorist(line))
+				) {
 					skipped += 1;
 					continue;
 				}

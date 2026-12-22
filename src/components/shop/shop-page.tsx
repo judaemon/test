@@ -93,7 +93,14 @@ export function ShopPage() {
 	const catalog = () => allProducts().filter((p) => p.arrangement === type());
 	const noun = () => current()?.pluralName.toLowerCase() ?? "arrangements";
 	const typeSizes = () => sizesForType(sizes(), type());
-	const chosenFlowers = () => parseList(search().flower);
+	// Only flowers this tab has count, so ones ticked on another tab (or a
+	// ready-made tab, which has none) never empty the list.
+	const tabFlowers = () =>
+		new Set(catalog().flatMap((p) => bouquetFlowers(p).map(filterKey)));
+	const chosenFlowers = () => {
+		const known = tabFlowers();
+		return parseList(search().flower).filter((key) => known.has(key));
+	};
 	const chosenSizes = () => {
 		const ids = new Set(typeSizes().map((size) => size.id));
 		return parseList(search().size).filter((id) => ids.has(id));
@@ -374,12 +381,14 @@ export function ShopPage() {
 								!viewOnly() && "mt-14",
 							)}
 						>
-							Floral Arrangements
+							{types().every((kind) => kind.kind === "made")
+								? "Floral Arrangements"
+								: "Flowers & Gifts"}
 						</h2>
 						<Show when={types().length > 1}>
 							<div
 								role="tablist"
-								aria-label="Kind of arrangement"
+								aria-label="Category"
 								class="mt-4 flex flex-wrap gap-2"
 							>
 								<For each={types()}>
@@ -422,7 +431,7 @@ export function ShopPage() {
 										<circle cx="11" cy="11" r="6.5" />
 										<path d="m20 20-4.2-4.2" />
 									</svg>
-									<span class="sr-only">Search bouquets by name</span>
+									<span class="sr-only">Search by name</span>
 									<input
 										ref={searchBox}
 										type="search"
@@ -432,15 +441,21 @@ export function ShopPage() {
 										class="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-petal-900/40 sm:text-sm"
 									/>
 								</label>
-								<span class="ml-1 text-sm text-petal-900/60">Filter by</span>
-								<FacetFilter
-									label="Flower"
-									options={flowerOptions()}
-									selected={chosenFlowers()}
-									onChange={(flowers) =>
-										setFilter({ flower: joinList(flowers) })
-									}
-								/>
+								<Show
+									when={flowerOptions().length > 0 || sizeOptions().length > 1}
+								>
+									<span class="ml-1 text-sm text-petal-900/60">Filter by</span>
+								</Show>
+								<Show when={flowerOptions().length > 0}>
+									<FacetFilter
+										label="Flower"
+										options={flowerOptions()}
+										selected={chosenFlowers()}
+										onChange={(flowers) =>
+											setFilter({ flower: joinList(flowers) })
+										}
+									/>
+								</Show>
 								<Show when={sizeOptions().length > 1}>
 									<FacetFilter
 										label="Size"

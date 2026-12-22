@@ -1,3 +1,4 @@
+import { lineHasWrapper, lineMadeByFlorist } from "~/lib/arrangements";
 import { lineKey } from "~/lib/bouquet-messages";
 import type { OrderActor } from "~/lib/order-log";
 import type { Order } from "~/types/order";
@@ -27,6 +28,8 @@ export function syncOrderRecipesFromCatalog(
 	const styles = new Map<string, StyleNow>();
 	for (const product of listAdminProducts()) {
 		if (productIds && !productIds.includes(product.id)) continue;
+		// Ready-made items have no flowers; any kept from before don't count.
+		if (product.readyMade) continue;
 		for (const variant of product.variants)
 			styles.set(lineKey({ productId: product.id, variantId: variant.id }), {
 				recipe: variant.recipe,
@@ -48,12 +51,14 @@ export function syncOrderRecipesFromCatalog(
 export function withLatestRecipes<T extends Order>(orders: T[]): T[] {
 	if (!SYNC_ORDER_RECIPES) return orders;
 	const styles = new Map<string, { recipe: RecipeItem[]; wrapper: string }>();
-	for (const product of listAdminProducts())
+	for (const product of listAdminProducts()) {
+		if (product.readyMade) continue;
 		for (const variant of product.variants)
 			styles.set(lineKey({ productId: product.id, variantId: variant.id }), {
 				recipe: variant.recipe,
-				wrapper: variant.wrapperColor ?? "",
+				wrapper: product.unwrapped ? "" : (variant.wrapperColor ?? ""),
 			});
+	}
 	return orders.map((order) =>
 		order.stage !== "new" && order.stage !== "making"
 			? order
@@ -61,11 +66,14 @@ export function withLatestRecipes<T extends Order>(orders: T[]): T[] {
 					...order,
 					lines: order.lines.map((line) => {
 						const style = styles.get(lineKey(line));
-						if (!style) return line;
+						// Ordered as ready-made: keeps what it was ordered as.
+						if (!style || !lineMadeByFlorist(line)) return line;
 						return {
 							...line,
 							...(style.recipe.length ? { recipe: style.recipe } : {}),
-							...(style.wrapper ? { wrapperColor: style.wrapper } : {}),
+							...(style.wrapper && lineHasWrapper(line)
+								? { wrapperColor: style.wrapper }
+								: {}),
 						};
 					}),
 				},

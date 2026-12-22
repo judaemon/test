@@ -15,7 +15,11 @@ import {
 import { Separator } from "~/components/ui/separator";
 import { showToast } from "~/components/ui/toast";
 import { ZoomableImage } from "~/components/zoom/zoomable-image";
-import { findArrangementType, sizesForType } from "~/lib/arrangements";
+import {
+	categoryNoun,
+	findArrangementType,
+	sizesForType,
+} from "~/lib/arrangements";
 import {
 	addToCart,
 	cartStore,
@@ -74,6 +78,10 @@ export function ProductInfo(props: ProductInfoProps) {
 	const types = useArrangementTypes();
 	const arrangementType = () =>
 		findArrangementType(types(), props.product.arrangement);
+	/** What one of these is called, e.g. "bouquet" or "Lego flower". */
+	const noun = () =>
+		categoryNoun(arrangementType()) ?? props.product.categoryName ?? "bouquet";
+	const many = () => categoryNoun(arrangementType(), true) ?? `${noun()}s`;
 	const flowerPhoto = useFlowerPhotos();
 
 	const bagLines = useSelector(cartStore, (state) => state.lines);
@@ -123,7 +131,7 @@ export function ProductInfo(props: ProductInfoProps) {
 						added > 0
 							? `Added ${added} — that’s the most per order`
 							: "No more for this order",
-					description: `Your bag holds the most ${variant.colorName} bouquets one order can have.`,
+					description: `Your bag holds the most ${variant.colorName} ${many()} one order can have.`,
 					duration: 4000,
 				});
 			}
@@ -243,14 +251,18 @@ export function ProductInfo(props: ProductInfoProps) {
 				{/* No flower counts here: on a day the blooms run big, the florist
 				    uses fewer stems, so a number would promise the wrong thing. */}
 				<h2 id="recipe-heading" class="text-sm font-semibold">
-					What’s in this bouquet
+					{props.product.readyMade
+						? `About this ${noun()}`
+						: `What’s in this ${noun()}`}
 				</h2>
 				<Show
-					when={props.variant.recipe.length > 0}
+					when={!props.product.readyMade && props.variant.recipe.length > 0}
 					fallback={
-						<p class="text-sm text-muted-foreground">
-							Ask us about the flowers in this bouquet.
-						</p>
+						<Show when={!props.product.readyMade}>
+							<p class="text-sm text-muted-foreground">
+								Ask us about the flowers in this {noun()}.
+							</p>
+						</Show>
 					}
 				>
 					<ul class="flex flex-col gap-1.5 text-sm">
@@ -286,7 +298,12 @@ export function ProductInfo(props: ProductInfoProps) {
 						</For>
 					</ul>
 				</Show>
-				<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 border-t pt-3 text-sm">
+				<dl
+					class={cn(
+						"grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm",
+						!props.product.readyMade && "border-t pt-3",
+					)}
+				>
 					<Show when={arrangementType()}>
 						{(type) => (
 							<>
@@ -301,6 +318,14 @@ export function ProductInfo(props: ProductInfoProps) {
 							</>
 						)}
 					</Show>
+					<For each={props.variant.details}>
+						{(detail) => (
+							<>
+								<dt class="text-muted-foreground">{detail.label}</dt>
+								<dd>{detail.value}</dd>
+							</>
+						)}
+					</For>
 					<Show when={props.variant.wrapperColor}>
 						<dt class="text-muted-foreground">
 							{wrapperNames(props.variant.wrapperColor).length > 1
@@ -337,7 +362,7 @@ export function ProductInfo(props: ProductInfoProps) {
 				fallback={
 					<div class="flex flex-col gap-3 rounded-lg bg-petal-50 p-4">
 						<p class="text-sm">
-							<strong class="font-semibold">Like this bouquet?</strong> We’re
+							<strong class="font-semibold">Like this {noun()}?</strong> We’re
 							not taking orders on the site right now. Message us and we’ll make
 							it for you.
 						</p>
@@ -432,7 +457,7 @@ export function ProductInfo(props: ProductInfoProps) {
 							{props.variant.stock !== undefined &&
 							inBag() >= props.variant.stock
 								? `Your bag has the last ${inBag()} ${props.variant.colorName}.`
-								: `Your bag has ${inBag()} ${props.variant.colorName} bouquets, the most for one order.`}
+								: `Your bag has ${inBag()} ${props.variant.colorName} ${many()}, the most for one order.`}
 						</p>
 					</Show>
 					<Show when={!isMaxedOut() && inBag() > 0}>

@@ -42,6 +42,7 @@ import {
 	SheetTitle,
 } from "~/components/ui/sheet";
 import { ZoomableImage } from "~/components/zoom/zoomable-image";
+import { lineMadeByFlorist } from "~/lib/arrangements";
 import {
 	hasCard,
 	lineKey,
@@ -1371,49 +1372,63 @@ function FloristSelect(props: { row: OrderRow; florists: FloristOption[] }) {
 	};
 	return (
 		<Show
-			when={props.row.order.stage !== "cancelled"}
-			fallback={current() ? floristName(props.florists, current()) : "—"}
+			when={lineMadeByFlorist(props.row.line)}
+			fallback={
+				<span
+					class="whitespace-nowrap text-xs text-petal-900/55"
+					title="Ready-made: picked from stock, no florist needed"
+				>
+					From stock
+				</span>
+			}
 		>
 			<Show
-				when={props.florists.length}
-				fallback={
-					<Link
-						to="/admin/florists/$floristId"
-						params={{ floristId: "new" }}
-						class="whitespace-nowrap text-xs font-medium text-petal-700 underline underline-offset-2"
-					>
-						Add a florist
-					</Link>
-				}
+				when={props.row.order.stage !== "cancelled"}
+				fallback={current() ? floristName(props.florists, current()) : "—"}
 			>
-				<select
-					aria-label={`Florist for ${props.row.line.sku}, order ${props.row.order.number}`}
-					disabled={saving() || !allowed("orders.assign")}
-					onChange={(e) => void save(e.currentTarget)}
-					class={cn(
-						"h-10 max-w-44 cursor-pointer rounded-full border-0 px-2.5 text-base font-medium outline-none focus-visible:ring-2 focus-visible:ring-petal-500 disabled:opacity-50 sm:h-8 sm:text-xs pointer-coarse:sm:h-10 pointer-coarse:sm:text-sm",
-						current()
-							? "bg-sage-100 text-sage-600 ring-1 ring-sage-300"
-							: "bg-white/80 text-petal-900/60 ring-1 ring-petal-200",
-					)}
+				<Show
+					when={props.florists.length}
+					fallback={
+						<Link
+							to="/admin/florists/$floristId"
+							params={{ floristId: "new" }}
+							class="whitespace-nowrap text-xs font-medium text-petal-700 underline underline-offset-2"
+						>
+							Add a florist
+						</Link>
+					}
 				>
-					<option value="" selected={!current()}>
-						Not assigned
-					</option>
-					<For each={options()}>
-						{(florist) => (
-							<option value={florist.id} selected={florist.id === current()}>
-								{florist.name}
-								{florist.active ? "" : " (off)"}
-							</option>
+					<select
+						aria-label={`Florist for ${props.row.line.sku}, order ${props.row.order.number}`}
+						disabled={saving() || !allowed("orders.assign")}
+						onChange={(e) => void save(e.currentTarget)}
+						class={cn(
+							"h-10 max-w-44 cursor-pointer rounded-full border-0 px-2.5 text-base font-medium outline-none focus-visible:ring-2 focus-visible:ring-petal-500 disabled:opacity-50 sm:h-8 sm:text-xs pointer-coarse:sm:h-10 pointer-coarse:sm:text-sm",
+							current()
+								? "bg-sage-100 text-sage-600 ring-1 ring-sage-300"
+								: "bg-white/80 text-petal-900/60 ring-1 ring-petal-200",
 						)}
-					</For>
-					<Show when={current() && !options().some((f) => f.id === current())}>
-						<option value={current()} selected>
-							Removed florist
+					>
+						<option value="" selected={!current()}>
+							Not assigned
 						</option>
-					</Show>
-				</select>
+						<For each={options()}>
+							{(florist) => (
+								<option value={florist.id} selected={florist.id === current()}>
+									{florist.name}
+									{florist.active ? "" : " (off)"}
+								</option>
+							)}
+						</For>
+						<Show
+							when={current() && !options().some((f) => f.id === current())}
+						>
+							<option value={current()} selected>
+								Removed florist
+							</option>
+						</Show>
+					</select>
+				</Show>
 			</Show>
 		</Show>
 	);
@@ -2114,7 +2129,7 @@ function WrapperStatusSelect(props: {
 	order: Order;
 	line: PricedLine;
 	index: number;
-	/** False for corsages and boutonnières: they're never wrapped. */
+	/** False for corsages, boutonnières and ready-made items: they're never wrapped. */
 	wrapper: boolean;
 }) {
 	const allowed = useCan();
@@ -2123,10 +2138,7 @@ function WrapperStatusSelect(props: {
 		<Show
 			when={props.wrapper}
 			fallback={
-				<span
-					class="text-petal-900/45"
-					title="Corsages and boutonnières have no wrapper"
-				>
+				<span class="text-petal-900/45" title="No wrapper for this one">
 					—
 				</span>
 			}

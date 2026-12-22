@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/solid-router";
 import { Index, Show } from "solid-js";
+import { LineDetails } from "~/components/order/line-details";
 
 import { PreorderTag } from "~/components/product/preorder-tag";
 import {
@@ -206,6 +207,7 @@ function BagLine(props: {
 					/>
 					{styleLabel(line())} · {formatPrice(line().unitPrice, props.currency)}
 				</p>
+				<LineDetails line={line()} class="mt-0.5 text-petal-900/60" />
 				<Show when={line().preorder}>
 					<PreorderTag readyBy={line().readyBy} class="mt-1" />
 				</Show>

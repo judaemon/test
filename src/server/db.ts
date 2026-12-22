@@ -976,6 +976,21 @@ const MIGRATIONS: (string | ((db: Database) => void))[] = [
 	CREATE UNIQUE INDEX collectors_by_account ON collectors (account_name);
 	CREATE INDEX orders_by_event_company ON orders (event_id, company);
 	`,
+	// v71: categories beyond flowers (Admin → Categories), e.g. Lego flowers
+	// or stuffed toys. 'made' is made by the florists from flowers; 'ready' is
+	// a ready-made item from stock: no flowers, no wrapper, no florist sheet.
+	// Wrapped no longer comes from a list in code. Each category can ask for
+	// details (e.g. Pieces, Item code), filled in on each style.
+	`
+	ALTER TABLE arrangement_types ADD COLUMN kind TEXT NOT NULL DEFAULT 'made'
+		CHECK (kind IN ('made', 'ready'));
+	ALTER TABLE arrangement_types ADD COLUMN has_wrapper INTEGER NOT NULL DEFAULT 1;
+	-- JSON list of labels, e.g. ["Pieces","Item code"].
+	ALTER TABLE arrangement_types ADD COLUMN detail_fields TEXT NOT NULL DEFAULT '[]';
+	UPDATE arrangement_types SET has_wrapper = 0 WHERE id IN ('corsage', 'boutonniere');
+	-- JSON object by label, e.g. {"Pieces":"179"}.
+	ALTER TABLE bouquet_styles ADD COLUMN details TEXT NOT NULL DEFAULT '{}';
+	`,
 ];
 
 declare global {

@@ -72,9 +72,19 @@ export interface ProductVariant {
 	wrapperColor: string;
 	/** Backgrounds were AI-enhanced, so the shop shows a note under the photos. */
 	aiPhotos?: boolean;
+	/**
+	 * What the style says about itself, in its category's order, e.g.
+	 * Pieces · 179. Only filled-in ones; missing when there are none.
+	 */
+	details?: ProductDetail[];
 }
 
-/** A floral arrangement (bouquet, corsage or boutonnière), e.g. Odette, with its styles. */
+/** One of a style's details, e.g. Pieces · 179. */
+export interface ProductDetail {
+	label: string;
+	value: string;
+}
+
 /** Something shoppers should know before ordering, e.g. a wrapper change. */
 export interface BouquetNotice {
 	/** The notice as a picture; empty if it's words only. */
@@ -83,6 +93,7 @@ export interface BouquetNotice {
 	text: string;
 }
 
+/** Something the shop sells (a bouquet, a corsage, a Lego flower set), with its styles. */
 export interface Product {
 	/** Never changes: orders and carts point at it. */
 	id: string;
@@ -94,8 +105,17 @@ export interface Product {
 	/** The cheapest style. */
 	basePrice: number;
 	currency: string;
-	/** Its type from Admin → Arrangement types, e.g. "corsage". */
+	/** Its category's id from Admin → Categories, e.g. "corsage". */
 	arrangement: string;
+	/** Its category's name, e.g. "Lego flower"; missing on older copies. */
+	categoryName?: string;
+	/**
+	 * A ready-made item from stock (Lego flowers, stuffed toys): no flowers,
+	 * no wrapper, and no florist makes it.
+	 */
+	readyMade?: boolean;
+	/** Made by the florists but never wrapped, like a corsage. */
+	unwrapped?: boolean;
 	/** One of its type's sizes, e.g. Petite; empty if not set. */
 	size: BouquetSize | "";
 	variants: ProductVariant[];
@@ -120,6 +140,8 @@ export interface AdminVariant extends ProductVariant {
 	wrapperIds: string[];
 	/** `recipe` is this style's own, rather than the bouquet's default. */
 	hasOwnRecipe: boolean;
+	/** Every detail stored, by label, including ones left blank in the shop. */
+	detailValues: Record<string, string>;
 }
 
 export interface AdminProduct extends Omit<Product, "variants" | "notice"> {

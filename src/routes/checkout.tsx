@@ -27,6 +27,7 @@ import { ChoiceSelect } from "~/components/checkout/choice-select";
 import { PaymentNotice } from "~/components/checkout/payment-notice";
 import { PaymentSection } from "~/components/checkout/payment-section";
 import { ColorSwatch } from "~/components/order/company-label";
+import { LineDetails } from "~/components/order/line-details";
 import { PreorderTag } from "~/components/product/preorder-tag";
 import {
 	LinePrice,
@@ -1040,6 +1041,7 @@ function CheckoutForm(props: {
 									<span class="block text-sm text-petal-900/60">
 										{styleLabel(line)}
 									</span>
+									<LineDetails line={line} class="text-petal-900/60" />
 									<Show when={line.preorder}>
 										<PreorderTag readyBy={line.readyBy} class="mt-1" />
 									</Show>

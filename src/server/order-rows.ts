@@ -1,4 +1,4 @@
-import { usesWrapper } from "~/lib/arrangements";
+import { lineHasWrapper } from "~/lib/arrangements";
 import { hasCard } from "~/lib/bouquet-messages";
 import {
 	BATTALIONS,
@@ -124,10 +124,10 @@ const FIELDS: Record<
 	arrangement: {
 		keys: ({ line }) => [arrangementOf(line)],
 		fixed: [],
-		label: (key) =>
+		label: (key, row) =>
 			key === CUSTOM_ARRANGEMENT
 				? "Custom bouquet"
-				: (typeNames.get(key) ?? "Unknown type"),
+				: (typeNames.get(key) ?? row?.line.categoryName ?? "Deleted category"),
 	},
 	method: {
 		keys: ({ order }) => [order.payment.method],
@@ -178,8 +178,8 @@ const FIELDS: Record<
 		label: (key) => (key === NONE ? "No wrapper" : key),
 	},
 	wrapperStatus: {
-		// Every bouquet has one, ordered with a wrapper or not; corsages and
-		// boutonnières are never wrapped, so they have none.
+		// Every bouquet has one, ordered with a wrapper or not; corsages,
+		// boutonnières and ready-made items are never wrapped, so they have none.
 		keys: ({ line, wrapper }) =>
 			wrapper ? [line.wrapperStatus ?? "todo"] : [],
 		fixed: WRAPPER_STATUSES,
@@ -235,7 +235,7 @@ const refreshArrangements = () => {
 const summaryLabel = (key: string) =>
 	key === CUSTOM_ARRANGEMENT
 		? "Custom bouquets"
-		: (typePlurals.get(key) ?? "Unknown type");
+		: (typePlurals.get(key) ?? "Deleted category");
 
 /**
  * A bouquet's type: as ordered, or (older orders) its arrangement's type now.
@@ -311,7 +311,8 @@ function filterOrderRows(search: OrdersSearch) {
 					line,
 					index,
 					unit,
-					wrapper: usesWrapper(arrangementOf(line)),
+					// As its category said when ordered.
+					wrapper: line.productId === CUSTOM_PRODUCT_ID || lineHasWrapper(line),
 				})),
 			),
 		);

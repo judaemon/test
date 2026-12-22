@@ -1,4 +1,4 @@
-import { DEFAULT_ARRANGEMENT } from "~/lib/arrangements";
+import { DEFAULT_ARRANGEMENT, lineMadeByFlorist } from "~/lib/arrangements";
 import { CUSTOM_PRODUCT_ID } from "~/lib/custom-bouquet";
 import { floristOf } from "~/lib/florists";
 import { preorderNote } from "~/lib/product";
@@ -156,6 +156,8 @@ export function floristWork(
 			const lineStart = piecesBefore;
 			piecesBefore += line.quantity;
 			for (let unit = 0; unit < line.quantity; unit++) {
+				// Ready-made items are picked from stock, not made.
+				if (!lineMadeByFlorist(line)) continue;
 				if (floristOf(line, unit) !== florist.id) continue;
 				if (order.stage === "done") {
 					doneCount += 1;

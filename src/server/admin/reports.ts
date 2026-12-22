@@ -384,7 +384,9 @@ export const getReport = createServerFn({ method: "GET" }).handler(
 					typeName:
 						line.productId === CUSTOM_PRODUCT_ID
 							? "Custom bouquet"
-							: (typeNames.get(line.arrangement || DEFAULT_ARRANGEMENT) ?? ""),
+							: (typeNames.get(line.arrangement || DEFAULT_ARRANGEMENT) ??
+								line.categoryName ??
+								""),
 					sizeName: line.sizeName ?? "",
 					wrapper: line.wrapperColor ?? "",
 					florists: Array.from({ length: line.quantity }, (_, unit) =>

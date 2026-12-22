@@ -30,6 +30,7 @@ import {
 } from "~/components/admin/ui";
 import { PaymentNotice } from "~/components/checkout/payment-notice";
 import { CompanyLabel } from "~/components/order/company-label";
+import { LineDetails } from "~/components/order/line-details";
 import { PaymentStatusPill } from "~/components/order/payment-status";
 import { printDedicationCard } from "~/components/order/print-card";
 import { PrivateImage } from "~/components/order/private-image";
@@ -39,6 +40,7 @@ import {
 	subtotalBeforeSale,
 } from "~/components/shop/sale-price";
 import { ZoomableImage } from "~/components/zoom/zoomable-image";
+import { lineMadeByFlorist } from "~/lib/arrangements";
 import {
 	hasCard,
 	lineKey,
@@ -415,12 +417,15 @@ function OrderDetail() {
 													{line.wrapperColor}
 												</span>
 											</Show>
-											<LineFlorists
-												order={order()}
-												line={line}
-												florists={florists() ?? []}
-												onChange={setOrder}
-											/>
+											<LineDetails line={line} forStaff class="mt-1" />
+											<Show when={lineMadeByFlorist(line)}>
+												<LineFlorists
+													order={order()}
+													line={line}
+													florists={florists() ?? []}
+													onChange={setOrder}
+												/>
+											</Show>
 										</span>
 										<span class="text-sm tabular-nums">
 											<LinePrice line={line} currency={order().currency} />

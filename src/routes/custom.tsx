@@ -976,8 +976,10 @@ function PausedBuilder() {
 	const suggestions = () =>
 		catalog()
 			.flatMap((product) => {
-				// Only the shop's first kind, e.g. bouquets, not corsages.
-				if (product.arrangement !== types()[0]?.id) return [];
+				// Only the shop's first floral kind, e.g. bouquets, not corsages
+				// or ready-made items.
+				if (product.arrangement !== types().find((t) => t.kind === "made")?.id)
+					return [];
 				const variant = product.variants.find((v) => v.inStock);
 				return variant ? [{ product, variant }] : [];
 			})

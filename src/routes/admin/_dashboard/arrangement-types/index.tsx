@@ -55,8 +55,8 @@ function ArrangementTypesPage() {
 	return (
 		<div class="mx-auto max-w-4xl">
 			<PageHeader
-				title="Arrangement types"
-				description="The kinds of floral arrangement the shop sells, like bouquets, corsages and boutonnières. Each one is a tab in the shop, in this order; the first is shown by default. Give a type sizes in Sizes."
+				title="Categories"
+				description="The kinds of things the shop sells, like bouquets, corsages or Lego flowers. Each one with a product is a tab in the shop, in this order; the first is shown by default."
 				actions={
 					<Show when={canEdit()}>
 						<Link
@@ -64,7 +64,7 @@ function ArrangementTypesPage() {
 							params={{ typeId: "new" }}
 							class={adminButton.primary}
 						>
-							+ Add type
+							+ Add category
 						</Link>
 					</Show>
 				}
@@ -93,16 +93,39 @@ function ArrangementTypesPage() {
 											· shop tab “{type.pluralName}”
 										</span>
 										<p class="text-sm text-petal-900/65">
-											{type.description || "No description"}
+											{type.kind === "ready"
+												? "Ready-made items"
+												: type.hasWrapper
+													? "Made by our florists, wrapped"
+													: "Made by our florists, no wrapper"}
+											<Show when={type.detailFields.length}>
+												{" · shows "}
+												{type.detailFields.join(", ")}
+											</Show>
 										</p>
 										<p class="text-xs text-petal-900/50">
-											{type.usedIn
-												? count(type.usedIn, "arrangement", "arrangements")
-												: "No arrangements yet"}
-											{" · "}
-											{type.sizeCount
-												? count(type.sizeCount, "size", "sizes")
-												: "No sizes"}
+											<Show
+												when={type.usedIn}
+												fallback={
+													<span class="text-warning-foreground">
+														No products yet, so it isn’t in the shop
+													</span>
+												}
+											>
+												<Link
+													to="/admin/signature-bouquets"
+													search={{ type: type.id }}
+													class="underline-offset-2 hover:underline"
+												>
+													{count(type.usedIn, "product", "products")}
+												</Link>
+											</Show>
+											<Show when={type.kind === "made"}>
+												{" · "}
+												{type.sizeCount
+													? count(type.sizeCount, "size", "sizes")
+													: "No sizes"}
+											</Show>
 										</p>
 									</div>
 									<div class="flex items-center gap-1">
@@ -126,10 +149,20 @@ function ArrangementTypesPage() {
 										>
 											↓
 										</button>
+										<Show when={can(context().user, "catalog.arrangements")}>
+											<Link
+												to="/admin/signature-bouquets/$productId"
+												params={{ productId: "new" }}
+												search={{ type: type.id }}
+												class={cn(adminButton.secondary, "ml-2")}
+											>
+												+ Product
+											</Link>
+										</Show>
 										<Link
 											to="/admin/arrangement-types/$typeId"
 											params={{ typeId: type.id }}
-											class={cn(adminButton.secondary, "ml-2")}
+											class={cn(adminButton.secondary, "ml-1")}
 										>
 											Edit
 										</Link>

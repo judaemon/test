@@ -25,7 +25,15 @@ import {
 } from "~/components/admin/ui";
 import { WrapperList } from "~/components/admin/wrapper-select";
 import { ZoomableImage } from "~/components/zoom/zoomable-image";
-import { DEFAULT_ARRANGEMENT, sizesForType } from "~/lib/arrangements";
+import {
+	categoryHasWrapper,
+	categoryNoun,
+	DEFAULT_ARRANGEMENT,
+	DETAIL_VALUE_MAX,
+	findArrangementType,
+	READY_NAME_MAX,
+	sizesForType,
+} from "~/lib/arrangements";
 import { editorCrumbs, field } from "~/lib/crumbs";
 import { findFlowerKind } from "~/lib/custom-bouquet";
 import { randomFlowerCode } from "~/lib/flower-codes";
@@ -64,6 +72,8 @@ import type { AdminProduct, PhotoTag, ProductVariant } from "~/types/product";
 interface EditorSearch {
 	/** Opens scrolled to this style, from a row on Signature bouquets. */
 	color?: string;
+	/** A new product starts in this category, e.g. from Categories → + Product. */
+	type?: string;
 }
 
 export const Route = createFileRoute(
@@ -72,13 +82,15 @@ export const Route = createFileRoute(
 	beforeLoad: needsFor("catalog.view", "catalog.arrangements"),
 	staticData: {
 		crumbs: editorCrumbs(
-			"New arrangement",
-			"Untitled arrangement",
+			"New product",
+			"Untitled product",
 			field("title", "product"),
 		),
 	},
 	validateSearch: (search: Record<string, unknown>): EditorSearch => ({
 		color: typeof search.color === "string" ? search.color : undefined,
+		type:
+			typeof search.type === "string" ? search.type.slice(0, 64) : undefined,
 	}),
 	loader: async ({ params }) => {
 		const codes = await listFlowerCodes();
@@ -126,6 +138,8 @@ interface VariantDraft {
 	wrapperIds: string[];
 	/** Shows the AI background note under this style's photos. */
 	aiPhotos: boolean;
+	/** Its category's details, by label, e.g. { Pieces: "179" }. */
+	details: Record<string, string>;
 }
 
 /** A typed stock count; blank is no limit. */
@@ -190,14 +204,19 @@ const newVariant = (): VariantDraft => ({
 	recipe: [],
 	wrapperIds: [],
 	aiPhotos: true,
+	details: {},
 });
 
-function toDraft(product: AdminProduct | null): ProductDraft {
+function toDraft(
+	product: AdminProduct | null,
+	/** A new product's category, when it was opened from one. */
+	startType = DEFAULT_ARRANGEMENT,
+): ProductDraft {
 	if (!product) {
 		return {
 			title: "",
 			description: "",
-			arrangement: DEFAULT_ARRANGEMENT,
+			arrangement: startType,
 			size: "",
 			isVisible: true,
 			recipe: [newRecipeRow()],
@@ -235,6 +254,7 @@ function toDraft(product: AdminProduct | null): ProductDraft {
 			recipe: v.hasOwnRecipe ? toRecipeDraft(v.recipe) : [],
 			wrapperIds: [...v.wrapperIds],
 			aiPhotos: v.aiPhotos ?? true,
+			details: { ...v.detailValues },
 		})),
 	};
 }
@@ -261,6 +281,15 @@ function ProductEditor() {
 		);
 	const data = Route.useLoaderData();
 	const loaded = () => data().product;
+	/** The category as it's chosen in the form now. */
+	const category = () =>
+		findArrangementType(arrangementTypes(), draft.arrangement);
+	/** Lego flowers, stuffed toys…: no flowers, wrapper or florist. */
+	const readyMade = () => category()?.kind === "ready";
+	const wrapped = () => categoryHasWrapper(category());
+	const detailFields = () => category()?.detailFields ?? [];
+	/** What one of these is called, e.g. "bouquet" or "Lego flower". */
+	const noun = () => categoryNoun(category()) || "product";
 	/**
 	 * The shop link the name gives, as the server works it out: a name that
 	 * reads the same as a link (or a numbered copy, e.g. ana-2) keeps it.
@@ -268,16 +297,19 @@ function ProductEditor() {
 	const linkHint = () => {
 		const base = slugify(draft.title.trim());
 		const saved = loaded()?.slug;
-		if (!draft.title.trim()) return "A girl’s name, e.g. Odette.";
+		const what = readyMade()
+			? "What shoppers will call it, e.g. Sunflower Lego bouquet."
+			: "A girl’s name, e.g. Odette.";
+		if (!draft.title.trim()) return what;
 		if (!saved || isNew())
-			return `A girl’s name, e.g. Odette. Its shop link will be oraiashop.com/products/${base}.`;
+			return `${what} Its shop link will be oraiashop.com/products/${base}.`;
 		const keeps =
 			saved === base ||
 			(saved.startsWith(`${base}-`) &&
 				/^\d+$/.test(saved.slice(base.length + 1)));
 		return keeps
 			? `Shop link: oraiashop.com/products/${saved}`
-			: `Saving moves the shop link to oraiashop.com/products/${base}. The old link, /products/${saved}, will still open this bouquet.`;
+			: `Saving moves the shop link to oraiashop.com/products/${base}. The old link, /products/${saved}, will still open it.`;
 	};
 	const params = Route.useParams();
 	const { refresh, leave, stepBack } = useLeaveForm({
@@ -285,7 +317,17 @@ function ProductEditor() {
 		fallback: { to: "/admin/signature-bouquets" },
 	});
 	const isNew = () => params().productId === "new";
-	const [draft, setDraft] = createStore<ProductDraft>(toDraft(loaded()));
+	const search = Route.useSearch();
+	// Opened from a category: start in it, if it's still there.
+	const startType = () => {
+		const wanted = search().type;
+		return wanted && arrangementTypes().some((type) => type.id === wanted)
+			? wanted
+			: DEFAULT_ARRANGEMENT;
+	};
+	const [draft, setDraft] = createStore<ProductDraft>(
+		toDraft(loaded(), startType()),
+	);
 	const [saving, setSaving] = createSignal(false);
 	// What the shop sees right now (the draft may have unsaved changes).
 	const savedVisible = () => loaded()?.isVisible ?? true;
@@ -309,7 +351,6 @@ function ProductEditor() {
 	});
 
 	// Coming from a color's row: go to its card and mark it for a moment.
-	const search = Route.useSearch();
 	const [openedColor, setOpenedColor] = createSignal(search().color);
 	onMount(() => {
 		const id = search().color;
@@ -327,9 +368,19 @@ function ProductEditor() {
 		});
 	});
 
-	/** Adds a style and brings its card into view, ready to type its color. */
+	/**
+	 * Adds a style and brings its card into view, ready to type its color.
+	 * A ready-made item's new style starts as a copy of the last one's price
+	 * and details, since styles of a set mostly differ in color.
+	 */
 	const addStyle = () => {
-		setDraft("variants", (list) => [...list, newVariant()]);
+		const last = draft.variants.at(-1);
+		const start = newVariant();
+		if (readyMade() && last) {
+			start.price = last.price;
+			start.details = { ...last.details };
+		}
+		setDraft("variants", (list) => [...list, start]);
 		requestAnimationFrame(() => {
 			const card = [
 				...document.querySelectorAll<HTMLElement>("[data-color-card]"),
@@ -546,9 +597,12 @@ function ProductEditor() {
 
 	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
-		const noFlowers = draft.variants.find(
-			(v) => v.ownRecipe && !v.recipe.some((item) => item.flower),
-		);
+		// Ready-made items' flowers are hidden and kept as they are.
+		const noFlowers =
+			!readyMade() &&
+			draft.variants.find(
+				(v) => v.ownRecipe && !v.recipe.some((item) => item.flower),
+			);
 		if (noFlowers) {
 			toastError(
 				new Error(
@@ -557,7 +611,7 @@ function ProductEditor() {
 			);
 			return;
 		}
-		const copy = draft.variants.find(copiesBouquet);
+		const copy = !readyMade() && draft.variants.find(copiesBouquet);
 		if (copy) {
 			toastError(
 				new Error(
@@ -568,7 +622,7 @@ function ProductEditor() {
 		}
 		if (nameTaken()) {
 			toastError(
-				new Error(`There’s already a bouquet called “${draft.title.trim()}”.`),
+				new Error(`There’s already a product called “${draft.title.trim()}”.`),
 			);
 			return;
 		}
@@ -606,15 +660,19 @@ function ProductEditor() {
 							recipe: v.ownRecipe ? recipeToSave(v.recipe) : [],
 							wrapperIds: v.wrapperIds.filter(Boolean),
 							aiPhotos: v.aiPhotos,
+							// Only what this category asks for; blank clears it.
+							details: Object.fromEntries(
+								detailFields().map((label) => [label, v.details[label] ?? ""]),
+							),
 						})),
 					},
 				},
 			});
-			if (!saved) throw new Error("Couldn’t save the bouquet.");
+			if (!saved) throw new Error(`Couldn’t save the ${noun()}.`);
 			const updated = "ordersUpdated" in saved ? saved.ordersUpdated : 0;
 			toastSuccess(
 				isNew()
-					? "Bouquet created."
+					? `${draft.title.trim()} added.`
 					: updated
 						? `Changes saved. Its flowers and wrappers were updated on ${updated} open ${updated === 1 ? "order" : "orders"}.`
 						: "Changes saved.",
@@ -637,11 +695,11 @@ function ProductEditor() {
 					onClick={stepBack}
 					class={cn(adminButton.ghost, "-ml-2 mb-2")}
 				>
-					← Floral arrangements
+					← Products
 				</Link>
 				<PageHeader
 					title={
-						isNew() ? "New arrangement" : draft.title || "Untitled arrangement"
+						isNew() ? `New ${noun()}` : draft.title || `Untitled ${noun()}`
 					}
 					actions={
 						<>
@@ -675,63 +733,13 @@ function ProductEditor() {
 				<Show when={!isNew() && !savedVisible()}>
 					<p class="mb-4 rounded-2xl border border-warning-foreground/30 bg-warning px-4 py-3 text-sm text-warning-foreground">
 						<strong class="font-semibold">Hidden from the shop.</strong>{" "}
-						Customers can’t see this bouquet. Turn on “Show in shop” and save to
-						publish it.
+						Customers can’t see this {noun()}. Turn on “Show in shop” and save
+						to publish it.
 					</p>
 				</Show>
 				<section class={cn(adminCard, "mb-6 grid gap-4 p-5 sm:grid-cols-2")}>
-					<Field label="Name" hint={linkHint()} class="sm:col-span-2">
-						<span class="flex gap-2">
-							<input
-								value={draft.title}
-								onInput={(e) => setDraft("title", e.currentTarget.value)}
-								maxLength={30}
-								required
-								placeholder="e.g. Odette"
-								aria-invalid={nameTaken() ? "true" : undefined}
-								class={cn(
-									adminInput,
-									"min-w-0 flex-1",
-									nameTaken() &&
-										"border-destructive focus-visible:border-destructive",
-								)}
-							/>
-							<button
-								type="button"
-								aria-label="Pick a random name"
-								onClick={pickName}
-								class={cn(adminButton.secondary, "shrink-0 px-3")}
-							>
-								Random
-							</button>
-						</span>
-						<Show when={nameTaken()}>
-							<p role="alert" class="text-xs text-destructive">
-								Another bouquet already has this name.
-							</p>
-						</Show>
-					</Field>
-					<Field label="Description" class="sm:col-span-2">
-						<TextArea
-							value={draft.description}
-							onInput={(e) => setDraft("description", e.currentTarget.value)}
-							maxLength={2000}
-							rows={4}
-							class={cn(adminInput, "h-auto py-2 leading-relaxed")}
-						/>
-					</Field>
-					<div class="flex flex-col justify-center gap-1">
-						<Toggle
-							label="Show in shop"
-							checked={draft.isVisible}
-							onChange={(checked) => setDraft("isVisible", checked)}
-						/>
-						<span class="text-xs text-petal-900/55">
-							Turn off to keep working on it before customers see it.
-						</span>
-					</div>
 					<fieldset class="sm:col-span-2">
-						<legend class="mb-2 text-sm font-medium">Type</legend>
+						<legend class="mb-2 text-sm font-medium">Category</legend>
 						<div class="grid gap-2 sm:grid-cols-3">
 							<For each={arrangementTypes()}>
 								{(type) => (
@@ -756,7 +764,9 @@ function ProductEditor() {
 										<span class="flex h-full flex-col rounded-xl border border-petal-200 bg-white px-3 py-2 text-sm transition-colors hover:border-petal-300 peer-checked:border-petal-700 peer-checked:bg-petal-50 peer-checked:shadow-[inset_0_0_0_1px] peer-checked:shadow-petal-700 peer-focus-visible:ring-2 peer-focus-visible:ring-petal-500">
 											<span class="font-semibold">{type.name}</span>
 											<span class="text-xs text-petal-900/60">
-												{type.description}
+												{type.kind === "ready"
+													? "Ready-made, from stock"
+													: "Made by our florists"}
 											</span>
 										</span>
 									</label>
@@ -764,16 +774,70 @@ function ProductEditor() {
 							</For>
 						</div>
 						<p class="mt-1.5 text-xs text-petal-900/55">
-							Types are set in{" "}
+							Not here? Add it in{" "}
 							<Link
 								to="/admin/arrangement-types"
 								class="underline underline-offset-2 hover:text-petal-900"
 							>
-								Arrangement types
+								Categories
 							</Link>
 							.
 						</p>
 					</fieldset>
+					<Field label="Name" hint={linkHint()} class="sm:col-span-2">
+						<span class="flex gap-2">
+							<input
+								value={draft.title}
+								onInput={(e) => setDraft("title", e.currentTarget.value)}
+								maxLength={readyMade() ? READY_NAME_MAX : 30}
+								required
+								placeholder={
+									readyMade() ? "e.g. Sunflower Lego bouquet" : "e.g. Odette"
+								}
+								aria-invalid={nameTaken() ? "true" : undefined}
+								class={cn(
+									adminInput,
+									"min-w-0 flex-1",
+									nameTaken() &&
+										"border-destructive focus-visible:border-destructive",
+								)}
+							/>
+							<Show when={!readyMade()}>
+								<button
+									type="button"
+									aria-label="Pick a random name"
+									onClick={pickName}
+									class={cn(adminButton.secondary, "shrink-0 px-3")}
+								>
+									Random
+								</button>
+							</Show>
+						</span>
+						<Show when={nameTaken()}>
+							<p role="alert" class="text-xs text-destructive">
+								Another product already has this name.
+							</p>
+						</Show>
+					</Field>
+					<Field label="Description" class="sm:col-span-2">
+						<TextArea
+							value={draft.description}
+							onInput={(e) => setDraft("description", e.currentTarget.value)}
+							maxLength={2000}
+							rows={4}
+							class={cn(adminInput, "h-auto py-2 leading-relaxed")}
+						/>
+					</Field>
+					<div class="flex flex-col justify-center gap-1">
+						<Toggle
+							label="Show in shop"
+							checked={draft.isVisible}
+							onChange={(checked) => setDraft("isVisible", checked)}
+						/>
+						<span class="text-xs text-petal-900/55">
+							Turn off to keep working on it before customers see it.
+						</span>
+					</div>
 					<Show when={typeSizes().length > 0}>
 						<fieldset class="sm:col-span-2">
 							<legend class="mb-2 text-sm font-medium">
@@ -823,9 +887,9 @@ function ProductEditor() {
 
 				<h2 class="text-lg font-semibold">Notice for shoppers</h2>
 				<p class="mb-3 text-sm text-petal-900/60">
-					Something to tell everyone who opens this arrangement in the shop,
-					like a wrapper that changed. It pops up once per visit, and stays on
-					the page as a banner they can open again.
+					Something to tell everyone who opens this {noun()} in the shop, like a
+					wrapper that changed. It pops up once per visit, and stays on the page
+					as a banner they can open again.
 				</p>
 				<section
 					class={cn(adminCard, "mb-6 grid gap-4 p-5 sm:grid-cols-[auto_1fr]")}
@@ -922,7 +986,7 @@ function ProductEditor() {
 								>
 									<span class="text-xs text-petal-900/55">
 										On: shoppers see it when they open{" "}
-										{draft.title.trim() || "this arrangement"}, once you save.
+										{draft.title.trim() || `this ${noun()}`}, once you save.
 										Switch it off when it no longer applies.
 									</span>
 								</Show>
@@ -931,30 +995,36 @@ function ProductEditor() {
 					</div>
 				</section>
 
-				<h2 class="text-lg font-semibold">Flowers</h2>
-				<p class="mb-3 text-sm text-petal-900/60">
-					What this bouquet is made of. Every style uses these unless you give
-					it its own flowers below.
-				</p>
-				<section class={cn(adminCard, "mb-6 p-5")} aria-label="Bouquet flowers">
-					<p class="mb-3 text-sm font-medium">
-						{recipeStems(draft.recipe)} flowers{" "}
-						<span class="font-normal text-petal-900/55">
-							— ₱{recipeCost(draft.recipe).toLocaleString("en-PH")} at Flowers
-							prices
-						</span>
+				<Show when={!readyMade()}>
+					<h2 class="text-lg font-semibold">Flowers</h2>
+					<p class="mb-3 text-sm text-petal-900/60">
+						What this {noun()} is made of. Every style uses these unless you
+						give it its own flowers below.
 					</p>
-					<RecipeRows
-						rows={draft.recipe}
-						onPatch={(row, patch) => setDraft("recipe", row, patch)}
-						onChange={(rows) => setDraft("recipe", rows)}
-					/>
-				</section>
+					<section
+						class={cn(adminCard, "mb-6 p-5")}
+						aria-label="Bouquet flowers"
+					>
+						<p class="mb-3 text-sm font-medium">
+							{recipeStems(draft.recipe)} flowers{" "}
+							<span class="font-normal text-petal-900/55">
+								— ₱{recipeCost(draft.recipe).toLocaleString("en-PH")} at Flowers
+								prices
+							</span>
+						</p>
+						<RecipeRows
+							rows={draft.recipe}
+							onPatch={(row, patch) => setDraft("recipe", row, patch)}
+							onChange={(rows) => setDraft("recipe", rows)}
+						/>
+					</section>
+				</Show>
 
 				<h2 class="text-lg font-semibold">Styles</h2>
 				<p class="mb-3 text-sm text-petal-900/60">
-					The versions shoppers pick between, e.g. Pink and Cream. The shop
-					calls them themes.
+					The versions shoppers pick between, e.g. Pink and Cream
+					{readyMade() ? ", or White and Yellow" : ""}. The shop calls them
+					themes. One is enough if there’s only one.
 				</p>
 
 				<div class="flex flex-col gap-4">
@@ -1084,8 +1154,14 @@ function ProductEditor() {
 
 								<div class="mt-5 grid gap-4 rounded-xl border border-petal-100 bg-petal-50/40 p-4 sm:grid-cols-6">
 									<Field
-										label="Ready-made stock"
-										hint="Bouquets made ahead. Blank: made to order, no limit."
+										label={
+											readyMade() ? "How many in stock" : "Ready-made stock"
+										}
+										hint={
+											readyMade()
+												? "How many you have to sell. Blank: no limit."
+												: "Bouquets made ahead. Blank: made to order, no limit."
+										}
 										class="sm:col-span-2"
 									>
 										<input
@@ -1245,69 +1321,124 @@ function ProductEditor() {
 									</p>
 								</div>
 
-								<div class="mt-5 grid gap-4 sm:grid-cols-6">
-									<fieldset class="sm:col-span-4">
-										<legend class="mb-2 text-sm font-medium">Flowers</legend>
-										<Toggle
-											label="This style has its own flowers"
-											checked={variant().ownRecipe}
-											onChange={(checked) => setOwnRecipe(index, checked)}
-										/>
-										<Show
-											when={variant().ownRecipe}
-											fallback={
-												<p class="mt-2 rounded-xl bg-petal-50 px-3 py-2 text-sm text-petal-900/70">
-													<Show
-														when={bouquetRecipeText()}
-														fallback="The bouquet has no flowers yet. Add them under Flowers above."
-													>
-														Uses the bouquet’s flowers: {bouquetRecipeText()}
-													</Show>
-												</p>
-											}
+								<Show when={detailFields().length > 0}>
+									<fieldset class="mt-5">
+										<legend class="mb-2 text-sm font-medium">
+											Details{" "}
+											<span class="font-normal text-petal-900/55">
+												— shown on the product page; leave any blank to hide it
+											</span>
+										</legend>
+										<div class="grid gap-3 sm:grid-cols-3">
+											<For each={detailFields()}>
+												{(label) => (
+													<Field label={label}>
+														<input
+															value={variant().details[label] ?? ""}
+															onInput={(e) =>
+																setDraft(
+																	"variants",
+																	index,
+																	"details",
+																	label,
+																	e.currentTarget.value,
+																)
+															}
+															maxLength={DETAIL_VALUE_MAX}
+															class={adminInput}
+														/>
+													</Field>
+												)}
+											</For>
+										</div>
+									</fieldset>
+								</Show>
+								<Show when={readyMade() && detailFields().length === 0}>
+									<p class="mt-5 rounded-xl bg-petal-50 px-3 py-2 text-sm text-petal-900/70">
+										Want to show things like the number of pieces or an item
+										code? Add them as details in{" "}
+										<Link
+											to="/admin/arrangement-types/$typeId"
+											params={{ typeId: draft.arrangement }}
+											class="underline underline-offset-2 hover:text-petal-900"
 										>
-											<p class="mb-2 mt-2 text-xs text-petal-900/55">
-												Only this style uses these:{" "}
-												{recipeStems(variant().recipe)} flowers, ₱
-												{recipeCost(variant().recipe).toLocaleString("en-PH")}{" "}
-												at Flowers prices.
-											</p>
-											<Show when={copiesBouquet(variant())}>
-												<p
-													role="alert"
-													class="mb-2 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
-												>
-													These are the same as the bouquet’s flowers. Change at
-													least one for this style, or turn this off.
-												</p>
-											</Show>
-											<RecipeRows
-												rows={variant().recipe}
-												onPatch={(row, patch) =>
-													setDraft("variants", index, "recipe", row, patch)
-												}
-												onChange={(rows) =>
-													setDraft("variants", index, "recipe", rows)
-												}
+											{category()?.name ?? "the category"}
+										</Link>
+										.
+									</p>
+								</Show>
+
+								<Show when={!readyMade()}>
+									<div class="mt-5 grid gap-4 sm:grid-cols-6">
+										<fieldset
+											class={wrapped() ? "sm:col-span-4" : "sm:col-span-6"}
+										>
+											<legend class="mb-2 text-sm font-medium">Flowers</legend>
+											<Toggle
+												label="This style has its own flowers"
+												checked={variant().ownRecipe}
+												onChange={(checked) => setOwnRecipe(index, checked)}
 											/>
+											<Show
+												when={variant().ownRecipe}
+												fallback={
+													<p class="mt-2 rounded-xl bg-petal-50 px-3 py-2 text-sm text-petal-900/70">
+														<Show
+															when={bouquetRecipeText()}
+															fallback="The bouquet has no flowers yet. Add them under Flowers above."
+														>
+															Uses the bouquet’s flowers: {bouquetRecipeText()}
+														</Show>
+													</p>
+												}
+											>
+												<p class="mb-2 mt-2 text-xs text-petal-900/55">
+													Only this style uses these:{" "}
+													{recipeStems(variant().recipe)} flowers, ₱
+													{recipeCost(variant().recipe).toLocaleString("en-PH")}{" "}
+													at Flowers prices.
+												</p>
+												<Show when={copiesBouquet(variant())}>
+													<p
+														role="alert"
+														class="mb-2 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+													>
+														These are the same as the bouquet’s flowers. Change
+														at least one for this style, or turn this off.
+													</p>
+												</Show>
+												<RecipeRows
+													rows={variant().recipe}
+													onPatch={(row, patch) =>
+														setDraft("variants", index, "recipe", row, patch)
+													}
+													onChange={(rows) =>
+														setDraft("variants", index, "recipe", rows)
+													}
+												/>
+											</Show>
+										</fieldset>
+										<Show when={wrapped()}>
+											<fieldset class="sm:col-span-2">
+												<legend class="mb-2 text-sm font-medium">
+													Wrappers
+												</legend>
+												<WrapperList
+													label="Wrapper"
+													wrappers={custom().wrappers}
+													value={variant().wrapperIds}
+													onChange={(wrapperIds) =>
+														updateVariant(index, { wrapperIds })
+													}
+												/>
+												<p class="mt-1.5 text-xs text-petal-900/55">
+													From Wrappers. All of them go on the bouquet; shoppers
+													and each order see every one.
+												</p>
+											</fieldset>
 										</Show>
-									</fieldset>
-									<fieldset class="sm:col-span-2">
-										<legend class="mb-2 text-sm font-medium">Wrappers</legend>
-										<WrapperList
-											label="Wrapper"
-											wrappers={custom().wrappers}
-											value={variant().wrapperIds}
-											onChange={(wrapperIds) =>
-												updateVariant(index, { wrapperIds })
-											}
-										/>
-										<p class="mt-1.5 text-xs text-petal-900/55">
-											From Wrappers. All of them go on the bouquet; shoppers and
-											each order see every one.
-										</p>
-									</fieldset>
-								</div>
+									</div>
+								</Show>
 
 								<div class="mt-5">
 									<p class="mb-2 text-sm font-medium">
@@ -1456,7 +1587,7 @@ function ProductEditor() {
 										when={draft.variants.length > 1}
 										fallback={
 											<span class="text-xs text-petal-900/50">
-												A bouquet needs at least one style.
+												Every product needs at least one style.
 											</span>
 										}
 									>
@@ -1514,15 +1645,15 @@ function ProductEditor() {
 							<Show when={!isNew()}>
 								<ConfirmButton
 									class={cn(adminButton.danger, barButton)}
-									title={`Delete ${draft.title || "this arrangement"}?`}
-									description="This removes the arrangement and all its styles from the shop for good. Past orders keep their details."
-									confirmLabel="Delete arrangement"
+									title={`Delete ${draft.title || `this ${noun()}`}?`}
+									description="This removes it and all its styles from the shop for good. Past orders keep their details and photos."
+									confirmLabel="Delete"
 									onConfirm={async () => {
 										try {
 											await deleteProductFn({
 												data: { productId: params().productId },
 											});
-											toastSuccess("Arrangement deleted.");
+											toastSuccess(`${draft.title || "Product"} deleted.`);
 											await refresh();
 											await leave();
 										} catch (error) {
@@ -1530,7 +1661,7 @@ function ProductEditor() {
 										}
 									}}
 								>
-									Delete<span class="hidden sm:inline"> arrangement</span>
+									Delete
 								</ConfirmButton>
 							</Show>
 							<button
@@ -1556,7 +1687,7 @@ function ProductEditor() {
 								<Show when={!saving()} fallback="Saving…">
 									{isNew() ? "Create" : "Save"}
 									<span class="hidden sm:inline">
-										{isNew() ? " bouquet" : " changes"}
+										{isNew() ? noun() : "changes"}
 									</span>
 								</Show>
 							</button>
