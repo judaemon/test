@@ -15,7 +15,7 @@ import { FlowerMark, Petal, Sparkle, Wordmark } from "~/components/site/brand";
 import { SiteFooter } from "~/components/site/site-footer";
 import { SiteHeader } from "~/components/site/site-header";
 import { FacetFilter } from "~/components/ui/facet-filter";
-import { sizesForType } from "~/lib/arrangements";
+import { categoryNoun, sizesForType } from "~/lib/arrangements";
 import { CONTACT, TAGLINE } from "~/lib/contact";
 import { CUSTOM_BANNER_IMAGE, CUSTOM_PRODUCT_ID } from "~/lib/custom-bouquet";
 import { startingPrice as bouquetPrice } from "~/lib/product";
@@ -91,7 +91,18 @@ export function ShopPage() {
 		types().find((kind) => kind.id === search().type) ?? types()[0];
 	const type = () => current()?.id ?? "";
 	const catalog = () => allProducts().filter((p) => p.arrangement === type());
-	const noun = () => current()?.pluralName.toLowerCase() ?? "arrangements";
+	const noun = () => categoryNoun(current(), true) || "arrangements";
+	/** Flower tabs; toys, Lego and food tabs aren't. */
+	const madeTab = () => current()?.kind !== "ready";
+	/** What the shopper can search and filter this tab by. */
+	const tryAnother = () =>
+		[
+			"name",
+			...(flowerOptions().length > 0 ? ["flower"] : []),
+			...(sizeOptions().length > 1 ? ["size"] : []),
+		]
+			.join(", ")
+			.replace(/, ([^,]+)$/, " or $1");
 	const typeSizes = () => sizesForType(sizes(), type());
 	// Only flowers this tab has count, so ones ticked on another tab (or a
 	// ready-made tab, which has none) never empty the list.
@@ -381,9 +392,10 @@ export function ShopPage() {
 								!viewOnly() && "mt-14",
 							)}
 						>
+							{/* Flowers only: as it always was. With toys, Lego or food: more. */}
 							{types().every((kind) => kind.kind === "made")
 								? "Floral Arrangements"
-								: "Flowers & Gifts"}
+								: "Flowers & More"}
 						</h2>
 						<Show when={types().length > 1}>
 							<div
@@ -537,7 +549,7 @@ export function ShopPage() {
 										fallback={
 											<>
 												<p class="font-display type-soft text-xl font-semibold">
-													New bouquets are on their way
+													New {noun()} are on their way
 												</p>
 												<p class="text-sm text-petal-900/65">
 													Check back soon.
@@ -546,14 +558,14 @@ export function ShopPage() {
 										}
 									>
 										<p class="font-display type-soft text-xl font-semibold">
-											No bouquets match
+											No {noun()} match
 										</p>
 										<p class="text-sm text-petal-900/65">
 											<Show
-												when={!viewOnly()}
-												fallback="Try another name, flower or size."
+												when={!viewOnly() && madeTab()}
+												fallback={`Try another ${tryAnother()}.`}
 											>
-												Try another name, flower or size, or{" "}
+												Try another {tryAnother()}, or{" "}
 												<Link
 													to="/custom"
 													class="font-medium text-petal-700 underline"
