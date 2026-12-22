@@ -28,11 +28,17 @@ const keyOf = flowerKey;
  * with. Bouquets without one (from before recipes) are counted in `missing`.
  */
 export function orderFlowers(
-	lines: readonly { quantity: number; recipe?: RecipeItem[] }[],
+	lines: readonly {
+		quantity: number;
+		recipe?: RecipeItem[];
+		madeByFlorist?: boolean;
+	}[],
 ) {
 	const flowers = new Map<string, OrderFlower>();
 	let missing = 0;
 	for (const line of lines) {
+		// Ready-made items (Lego flowers, toys) need no flowers: not missing any.
+		if (line.madeByFlorist === false) continue;
 		if (!line.recipe?.length) {
 			missing += line.quantity;
 			continue;

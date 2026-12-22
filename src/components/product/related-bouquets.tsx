@@ -26,6 +26,7 @@ export function RelatedBouquets(props: { product: Product }) {
 					</h2>
 					<Link
 						to="/shop"
+						search={{ type: props.product.arrangement }}
 						hash="bouquets"
 						class="shrink-0 rounded text-sm font-medium text-petal-700 underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-petal-500"
 					>

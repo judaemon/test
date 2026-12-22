@@ -157,10 +157,12 @@ function FlowersToBuy() {
 	const [battalion, setBattalion] = createSignal<BattalionFilter>("all");
 	const [florist, setFlorist] = createSignal<FloristFilter>("all");
 	/** An order's bouquets for one florist (or not given to anyone). */
+	// Only what florists make: ready-made items (toys, Lego) need no flowers.
 	const linesFor = (order: ReportOrder, key: FloristFilter): ReportLine[] =>
 		key === "all"
-			? order.lines
+			? order.lines.filter((line) => line.madeByFlorist)
 			: order.lines
+					.filter((line) => line.madeByFlorist)
 					.map((line) => {
 						const florists = line.florists.filter(
 							(id) => (id || "none") === key,
@@ -170,7 +172,6 @@ function FlowersToBuy() {
 					.filter((line) => line.quantity > 0);
 	/** Each order with only the chosen florist's bouquets, and their flowers. */
 	const scoped = (order: ReportOrder, key: FloristFilter) => {
-		if (key === "all") return order;
 		const lines = linesFor(order, key);
 		const needs = orderFlowers(lines);
 		return {

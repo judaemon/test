@@ -141,3 +141,18 @@ describe("compareFlowers", () => {
 		]);
 	});
 });
+
+describe("ready-made items in an order", () => {
+	test("need no flowers and aren't counted as missing a recipe", () => {
+		const { flowers, missing } = orderFlowers([
+			{ quantity: 1, recipe: [{ flower: "Roses", color: "Red", count: 12 }] },
+			{ quantity: 2, recipe: [], madeByFlorist: false },
+			{ quantity: 1, madeByFlorist: false },
+			{ quantity: 1 },
+		]);
+		expect(flowers).toHaveLength(1);
+		expect(flowers[0].bouquets).toBe(1);
+		// Only the old bouquet with no recipe; the toys aren't missing one.
+		expect(missing).toBe(1);
+	});
+});

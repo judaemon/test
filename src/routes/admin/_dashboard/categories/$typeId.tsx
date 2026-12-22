@@ -65,7 +65,10 @@ const KINDS: { value: CategoryKind; title: string; text: string }[] = [
 	},
 ];
 
-/** One tap adds these; most ready-made items need one or two. */
+/**
+ * One tap adds these; most ready-made items need one or two. Toys and Lego
+ * use the first ones, pastries the last.
+ */
 const SUGGESTED_DETAILS = [
 	"Pieces",
 	"Item code",
@@ -73,6 +76,9 @@ const SUGGESTED_DETAILS = [
 	"Box size",
 	"Material",
 	"Age",
+	"Flavor",
+	"Serves",
+	"Allergens",
 ];
 
 /** A row of the details list; `was` is its label when the form opened. */

@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/solid-start";
-import { DEFAULT_ARRANGEMENT } from "~/lib/arrangements";
+import { DEFAULT_ARRANGEMENT, lineMadeByFlorist } from "~/lib/arrangements";
 import { orderCards } from "~/lib/bouquet-messages";
 import {
 	CADET_CLASSES,
@@ -89,6 +89,8 @@ export interface ReportLine {
 	wrapper: string;
 	/** Each bouquet's florist id, "" for not assigned. */
 	florists: string[];
+	/** False for ready-made items (Lego flowers, toys): no flowers, no florist. */
+	madeByFlorist: boolean;
 }
 
 /** One dedication card on an order, and whether it went on paper as it reads now. */
@@ -392,6 +394,7 @@ export const getReport = createServerFn({ method: "GET" }).handler(
 					florists: Array.from({ length: line.quantity }, (_, unit) =>
 						floristOf(line, unit),
 					),
+					madeByFlorist: lineMadeByFlorist(line),
 				})),
 				flowers: needs.flowers,
 				bouquetsWithoutRecipe: needs.missing,

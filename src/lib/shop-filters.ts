@@ -87,9 +87,17 @@ export function relatedBouquets(
 	const shared = (other: Product) =>
 		bouquetFlowers(other).filter((flower) => flowers.has(flower)).length;
 	const sameSize = (other: Product) => (other.size === product.size ? 1 : 0);
+	// Its own category first: bouquets beside a bouquet, toys beside a toy.
+	const sameKind = (other: Product) =>
+		other.arrangement === product.arrangement ? 1 : 0;
 	return catalog
 		.filter((other) => other.id !== product.id && other.variants.length > 0)
-		.sort((a, b) => shared(b) - shared(a) || sameSize(b) - sameSize(a))
+		.sort(
+			(a, b) =>
+				sameKind(b) - sameKind(a) ||
+				shared(b) - shared(a) ||
+				sameSize(b) - sameSize(a),
+		)
 		.slice(0, limit)
 		.map((other) => ({
 			product: other,

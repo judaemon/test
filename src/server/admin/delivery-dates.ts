@@ -56,7 +56,9 @@ function bookedByDay(): Record<string, { orders: number; bouquets: number }> {
 	const rows = getDb()
 		.query(
 			`SELECT o.delivery_date AS day, COUNT(DISTINCT o.id) AS orders,
-			        COALESCE(SUM(json_extract(l.value, '$.quantity')), 0) AS bouquets
+			        -- Ready-made items (toys, Lego) aren't bouquets to make.
+			        COALESCE(SUM(CASE WHEN json_extract(l.value, '$.madeByFlorist') = 0
+			                     THEN 0 ELSE json_extract(l.value, '$.quantity') END), 0) AS bouquets
 			   FROM orders o LEFT JOIN json_each(o.lines) l
 			  WHERE o.stage != 'cancelled' AND o.delivery_date != ''
 			    AND o.event_id IS (SELECT id FROM events WHERE status = 'current')
