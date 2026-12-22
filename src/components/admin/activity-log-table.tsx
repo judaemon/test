@@ -47,7 +47,7 @@ function ItemName(props: { entry: LogEntry }): JSX.Element {
 					</Match>
 					<Match when={props.entry.area === "bouquets"}>
 						<Link
-							to="/admin/signature-bouquets/$productId"
+							to="/admin/products/$productId"
 							params={{ productId: itemId() }}
 							class={itemLink}
 						>

@@ -63,6 +63,8 @@ import { Route as AdminDashboardAccountProfileRouteImport } from './routes/admin
 import { Route as AdminDashboardAccountSecurityRouteImport } from './routes/admin/_dashboard/account/security'
 import { Route as AdminDashboardArrangementTypesIndexRouteImport } from './routes/admin/_dashboard/arrangement-types/index'
 import { Route as AdminDashboardArrangementTypesTypeIdRouteImport } from './routes/admin/_dashboard/arrangement-types/$typeId'
+import { Route as AdminDashboardCategoriesIndexRouteImport } from './routes/admin/_dashboard/categories/index'
+import { Route as AdminDashboardCategoriesTypeIdRouteImport } from './routes/admin/_dashboard/categories/$typeId'
 import { Route as AdminDashboardEventsIndexRouteImport } from './routes/admin/_dashboard/events/index'
 import { Route as AdminDashboardEventsEventIdRouteImport } from './routes/admin/_dashboard/events/$eventId'
 import { Route as AdminDashboardFloristsIndexRouteImport } from './routes/admin/_dashboard/florists/index'
@@ -74,6 +76,8 @@ import { Route as AdminDashboardOrdersOrderIdRouteImport } from './routes/admin/
 import { Route as AdminDashboardOrdersNewRouteImport } from './routes/admin/_dashboard/orders/new'
 import { Route as AdminDashboardProductsIndexRouteImport } from './routes/admin/_dashboard/products/index'
 import { Route as AdminDashboardProductsProductIdRouteImport } from './routes/admin/_dashboard/products/$productId'
+import { Route as AdminDashboardProductsArrangeRouteImport } from './routes/admin/_dashboard/products/arrange'
+import { Route as AdminDashboardProductsFloristRouteImport } from './routes/admin/_dashboard/products/florist'
 import { Route as AdminDashboardReportsIndexRouteImport } from './routes/admin/_dashboard/reports/index'
 import { Route as AdminDashboardReportsBattalionsRouteImport } from './routes/admin/_dashboard/reports/battalions'
 import { Route as AdminDashboardReportsBouquetsRouteImport } from './routes/admin/_dashboard/reports/bouquets'
@@ -385,6 +389,18 @@ const AdminDashboardArrangementTypesTypeIdRoute =
     path: '/arrangement-types/$typeId',
     getParentRoute: () => AdminDashboardRoute,
   } as any)
+const AdminDashboardCategoriesIndexRoute =
+  AdminDashboardCategoriesIndexRouteImport.update({
+    id: '/categories/',
+    path: '/categories/',
+    getParentRoute: () => AdminDashboardRoute,
+  } as any)
+const AdminDashboardCategoriesTypeIdRoute =
+  AdminDashboardCategoriesTypeIdRouteImport.update({
+    id: '/categories/$typeId',
+    path: '/categories/$typeId',
+    getParentRoute: () => AdminDashboardRoute,
+  } as any)
 const AdminDashboardEventsIndexRoute =
   AdminDashboardEventsIndexRouteImport.update({
     id: '/events/',
@@ -448,6 +464,18 @@ const AdminDashboardProductsProductIdRoute =
   AdminDashboardProductsProductIdRouteImport.update({
     id: '/products/$productId',
     path: '/products/$productId',
+    getParentRoute: () => AdminDashboardRoute,
+  } as any)
+const AdminDashboardProductsArrangeRoute =
+  AdminDashboardProductsArrangeRouteImport.update({
+    id: '/products/arrange',
+    path: '/products/arrange',
+    getParentRoute: () => AdminDashboardRoute,
+  } as any)
+const AdminDashboardProductsFloristRoute =
+  AdminDashboardProductsFloristRouteImport.update({
+    id: '/products/florist',
+    path: '/products/florist',
     getParentRoute: () => AdminDashboardRoute,
   } as any)
 const AdminDashboardReportsIndexRoute =
@@ -689,12 +717,15 @@ export interface FileRoutesByFullPath {
   '/admin/account/profile': typeof AdminDashboardAccountProfileRoute
   '/admin/account/security': typeof AdminDashboardAccountSecurityRoute
   '/admin/arrangement-types/$typeId': typeof AdminDashboardArrangementTypesTypeIdRoute
+  '/admin/categories/$typeId': typeof AdminDashboardCategoriesTypeIdRoute
   '/admin/events/$eventId': typeof AdminDashboardEventsEventIdRoute
   '/admin/florists/$floristId': typeof AdminDashboardFloristsFloristIdRoute
   '/admin/flowers/$flowerId': typeof AdminDashboardFlowersFlowerIdRoute
   '/admin/orders/$orderId': typeof AdminDashboardOrdersOrderIdRoute
   '/admin/orders/new': typeof AdminDashboardOrdersNewRoute
   '/admin/products/$productId': typeof AdminDashboardProductsProductIdRoute
+  '/admin/products/arrange': typeof AdminDashboardProductsArrangeRoute
+  '/admin/products/florist': typeof AdminDashboardProductsFloristRoute
   '/admin/reports/battalions': typeof AdminDashboardReportsBattalionsRoute
   '/admin/reports/bouquets': typeof AdminDashboardReportsBouquetsRoute
   '/admin/reports/cards': typeof AdminDashboardReportsCardsRoute
@@ -718,6 +749,7 @@ export interface FileRoutesByFullPath {
   '/api/orders/$orderId/delivery-photo': typeof ApiOrdersOrderIdDeliveryPhotoRoute
   '/admin/account/': typeof AdminDashboardAccountIndexRoute
   '/admin/arrangement-types/': typeof AdminDashboardArrangementTypesIndexRoute
+  '/admin/categories/': typeof AdminDashboardCategoriesIndexRoute
   '/admin/events/': typeof AdminDashboardEventsIndexRoute
   '/admin/florists/': typeof AdminDashboardFloristsIndexRoute
   '/admin/flowers/': typeof AdminDashboardFlowersIndexRoute
@@ -784,12 +816,15 @@ export interface FileRoutesByTo {
   '/admin/account/profile': typeof AdminDashboardAccountProfileRoute
   '/admin/account/security': typeof AdminDashboardAccountSecurityRoute
   '/admin/arrangement-types/$typeId': typeof AdminDashboardArrangementTypesTypeIdRoute
+  '/admin/categories/$typeId': typeof AdminDashboardCategoriesTypeIdRoute
   '/admin/events/$eventId': typeof AdminDashboardEventsEventIdRoute
   '/admin/florists/$floristId': typeof AdminDashboardFloristsFloristIdRoute
   '/admin/flowers/$flowerId': typeof AdminDashboardFlowersFlowerIdRoute
   '/admin/orders/$orderId': typeof AdminDashboardOrdersOrderIdRoute
   '/admin/orders/new': typeof AdminDashboardOrdersNewRoute
   '/admin/products/$productId': typeof AdminDashboardProductsProductIdRoute
+  '/admin/products/arrange': typeof AdminDashboardProductsArrangeRoute
+  '/admin/products/florist': typeof AdminDashboardProductsFloristRoute
   '/admin/reports/battalions': typeof AdminDashboardReportsBattalionsRoute
   '/admin/reports/bouquets': typeof AdminDashboardReportsBouquetsRoute
   '/admin/reports/cards': typeof AdminDashboardReportsCardsRoute
@@ -813,6 +848,7 @@ export interface FileRoutesByTo {
   '/api/orders/$orderId/delivery-photo': typeof ApiOrdersOrderIdDeliveryPhotoRoute
   '/admin/account': typeof AdminDashboardAccountIndexRoute
   '/admin/arrangement-types': typeof AdminDashboardArrangementTypesIndexRoute
+  '/admin/categories': typeof AdminDashboardCategoriesIndexRoute
   '/admin/events': typeof AdminDashboardEventsIndexRoute
   '/admin/florists': typeof AdminDashboardFloristsIndexRoute
   '/admin/flowers': typeof AdminDashboardFlowersIndexRoute
@@ -883,12 +919,15 @@ export interface FileRoutesById {
   '/admin/_dashboard/account/profile': typeof AdminDashboardAccountProfileRoute
   '/admin/_dashboard/account/security': typeof AdminDashboardAccountSecurityRoute
   '/admin/_dashboard/arrangement-types/$typeId': typeof AdminDashboardArrangementTypesTypeIdRoute
+  '/admin/_dashboard/categories/$typeId': typeof AdminDashboardCategoriesTypeIdRoute
   '/admin/_dashboard/events/$eventId': typeof AdminDashboardEventsEventIdRoute
   '/admin/_dashboard/florists/$floristId': typeof AdminDashboardFloristsFloristIdRoute
   '/admin/_dashboard/flowers/$flowerId': typeof AdminDashboardFlowersFlowerIdRoute
   '/admin/_dashboard/orders/$orderId': typeof AdminDashboardOrdersOrderIdRoute
   '/admin/_dashboard/orders/new': typeof AdminDashboardOrdersNewRoute
   '/admin/_dashboard/products/$productId': typeof AdminDashboardProductsProductIdRoute
+  '/admin/_dashboard/products/arrange': typeof AdminDashboardProductsArrangeRoute
+  '/admin/_dashboard/products/florist': typeof AdminDashboardProductsFloristRoute
   '/admin/_dashboard/reports/battalions': typeof AdminDashboardReportsBattalionsRoute
   '/admin/_dashboard/reports/bouquets': typeof AdminDashboardReportsBouquetsRoute
   '/admin/_dashboard/reports/cards': typeof AdminDashboardReportsCardsRoute
@@ -912,6 +951,7 @@ export interface FileRoutesById {
   '/api/orders/$orderId/delivery-photo': typeof ApiOrdersOrderIdDeliveryPhotoRoute
   '/admin/_dashboard/account/': typeof AdminDashboardAccountIndexRoute
   '/admin/_dashboard/arrangement-types/': typeof AdminDashboardArrangementTypesIndexRoute
+  '/admin/_dashboard/categories/': typeof AdminDashboardCategoriesIndexRoute
   '/admin/_dashboard/events/': typeof AdminDashboardEventsIndexRoute
   '/admin/_dashboard/florists/': typeof AdminDashboardFloristsIndexRoute
   '/admin/_dashboard/flowers/': typeof AdminDashboardFlowersIndexRoute
@@ -983,12 +1023,15 @@ export interface FileRouteTypes {
     | '/admin/account/profile'
     | '/admin/account/security'
     | '/admin/arrangement-types/$typeId'
+    | '/admin/categories/$typeId'
     | '/admin/events/$eventId'
     | '/admin/florists/$floristId'
     | '/admin/flowers/$flowerId'
     | '/admin/orders/$orderId'
     | '/admin/orders/new'
     | '/admin/products/$productId'
+    | '/admin/products/arrange'
+    | '/admin/products/florist'
     | '/admin/reports/battalions'
     | '/admin/reports/bouquets'
     | '/admin/reports/cards'
@@ -1012,6 +1055,7 @@ export interface FileRouteTypes {
     | '/api/orders/$orderId/delivery-photo'
     | '/admin/account/'
     | '/admin/arrangement-types/'
+    | '/admin/categories/'
     | '/admin/events/'
     | '/admin/florists/'
     | '/admin/flowers/'
@@ -1078,12 +1122,15 @@ export interface FileRouteTypes {
     | '/admin/account/profile'
     | '/admin/account/security'
     | '/admin/arrangement-types/$typeId'
+    | '/admin/categories/$typeId'
     | '/admin/events/$eventId'
     | '/admin/florists/$floristId'
     | '/admin/flowers/$flowerId'
     | '/admin/orders/$orderId'
     | '/admin/orders/new'
     | '/admin/products/$productId'
+    | '/admin/products/arrange'
+    | '/admin/products/florist'
     | '/admin/reports/battalions'
     | '/admin/reports/bouquets'
     | '/admin/reports/cards'
@@ -1107,6 +1154,7 @@ export interface FileRouteTypes {
     | '/api/orders/$orderId/delivery-photo'
     | '/admin/account'
     | '/admin/arrangement-types'
+    | '/admin/categories'
     | '/admin/events'
     | '/admin/florists'
     | '/admin/flowers'
@@ -1176,12 +1224,15 @@ export interface FileRouteTypes {
     | '/admin/_dashboard/account/profile'
     | '/admin/_dashboard/account/security'
     | '/admin/_dashboard/arrangement-types/$typeId'
+    | '/admin/_dashboard/categories/$typeId'
     | '/admin/_dashboard/events/$eventId'
     | '/admin/_dashboard/florists/$floristId'
     | '/admin/_dashboard/flowers/$flowerId'
     | '/admin/_dashboard/orders/$orderId'
     | '/admin/_dashboard/orders/new'
     | '/admin/_dashboard/products/$productId'
+    | '/admin/_dashboard/products/arrange'
+    | '/admin/_dashboard/products/florist'
     | '/admin/_dashboard/reports/battalions'
     | '/admin/_dashboard/reports/bouquets'
     | '/admin/_dashboard/reports/cards'
@@ -1205,6 +1256,7 @@ export interface FileRouteTypes {
     | '/api/orders/$orderId/delivery-photo'
     | '/admin/_dashboard/account/'
     | '/admin/_dashboard/arrangement-types/'
+    | '/admin/_dashboard/categories/'
     | '/admin/_dashboard/events/'
     | '/admin/_dashboard/florists/'
     | '/admin/_dashboard/flowers/'
@@ -1638,6 +1690,20 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof AdminDashboardArrangementTypesTypeIdRouteImport
       parentRoute: typeof AdminDashboardRoute
     }
+    '/admin/_dashboard/categories/': {
+      id: '/admin/_dashboard/categories/'
+      path: '/categories'
+      fullPath: '/admin/categories/'
+      preLoaderRoute: typeof AdminDashboardCategoriesIndexRouteImport
+      parentRoute: typeof AdminDashboardRoute
+    }
+    '/admin/_dashboard/categories/$typeId': {
+      id: '/admin/_dashboard/categories/$typeId'
+      path: '/categories/$typeId'
+      fullPath: '/admin/categories/$typeId'
+      preLoaderRoute: typeof AdminDashboardCategoriesTypeIdRouteImport
+      parentRoute: typeof AdminDashboardRoute
+    }
     '/admin/_dashboard/events/': {
       id: '/admin/_dashboard/events/'
       path: '/events'
@@ -1713,6 +1779,20 @@ declare module '@tanstack/solid-router' {
       path: '/products/$productId'
       fullPath: '/admin/products/$productId'
       preLoaderRoute: typeof AdminDashboardProductsProductIdRouteImport
+      parentRoute: typeof AdminDashboardRoute
+    }
+    '/admin/_dashboard/products/arrange': {
+      id: '/admin/_dashboard/products/arrange'
+      path: '/products/arrange'
+      fullPath: '/admin/products/arrange'
+      preLoaderRoute: typeof AdminDashboardProductsArrangeRouteImport
+      parentRoute: typeof AdminDashboardRoute
+    }
+    '/admin/_dashboard/products/florist': {
+      id: '/admin/_dashboard/products/florist'
+      path: '/products/florist'
+      fullPath: '/admin/products/florist'
+      preLoaderRoute: typeof AdminDashboardProductsFloristRouteImport
       parentRoute: typeof AdminDashboardRoute
     }
     '/admin/_dashboard/reports/': {
@@ -2001,12 +2081,15 @@ interface AdminDashboardRouteChildren {
   AdminDashboardAccountProfileRoute: typeof AdminDashboardAccountProfileRoute
   AdminDashboardAccountSecurityRoute: typeof AdminDashboardAccountSecurityRoute
   AdminDashboardArrangementTypesTypeIdRoute: typeof AdminDashboardArrangementTypesTypeIdRoute
+  AdminDashboardCategoriesTypeIdRoute: typeof AdminDashboardCategoriesTypeIdRoute
   AdminDashboardEventsEventIdRoute: typeof AdminDashboardEventsEventIdRoute
   AdminDashboardFloristsFloristIdRoute: typeof AdminDashboardFloristsFloristIdRoute
   AdminDashboardFlowersFlowerIdRoute: typeof AdminDashboardFlowersFlowerIdRoute
   AdminDashboardOrdersOrderIdRoute: typeof AdminDashboardOrdersOrderIdRoute
   AdminDashboardOrdersNewRoute: typeof AdminDashboardOrdersNewRoute
   AdminDashboardProductsProductIdRoute: typeof AdminDashboardProductsProductIdRoute
+  AdminDashboardProductsArrangeRoute: typeof AdminDashboardProductsArrangeRoute
+  AdminDashboardProductsFloristRoute: typeof AdminDashboardProductsFloristRoute
   AdminDashboardRolesRoleIdRoute: typeof AdminDashboardRolesRoleIdRoute
   AdminDashboardSignatureBouquetsProductIdRoute: typeof AdminDashboardSignatureBouquetsProductIdRoute
   AdminDashboardSignatureBouquetsArrangeRoute: typeof AdminDashboardSignatureBouquetsArrangeRoute
@@ -2018,6 +2101,7 @@ interface AdminDashboardRouteChildren {
   AdminDashboardWrappersWrapperIdRoute: typeof AdminDashboardWrappersWrapperIdRoute
   AdminDashboardAccountIndexRoute: typeof AdminDashboardAccountIndexRoute
   AdminDashboardArrangementTypesIndexRoute: typeof AdminDashboardArrangementTypesIndexRoute
+  AdminDashboardCategoriesIndexRoute: typeof AdminDashboardCategoriesIndexRoute
   AdminDashboardEventsIndexRoute: typeof AdminDashboardEventsIndexRoute
   AdminDashboardFloristsIndexRoute: typeof AdminDashboardFloristsIndexRoute
   AdminDashboardFlowersIndexRoute: typeof AdminDashboardFlowersIndexRoute
@@ -2055,12 +2139,15 @@ const AdminDashboardRouteChildren: AdminDashboardRouteChildren = {
   AdminDashboardAccountSecurityRoute: AdminDashboardAccountSecurityRoute,
   AdminDashboardArrangementTypesTypeIdRoute:
     AdminDashboardArrangementTypesTypeIdRoute,
+  AdminDashboardCategoriesTypeIdRoute: AdminDashboardCategoriesTypeIdRoute,
   AdminDashboardEventsEventIdRoute: AdminDashboardEventsEventIdRoute,
   AdminDashboardFloristsFloristIdRoute: AdminDashboardFloristsFloristIdRoute,
   AdminDashboardFlowersFlowerIdRoute: AdminDashboardFlowersFlowerIdRoute,
   AdminDashboardOrdersOrderIdRoute: AdminDashboardOrdersOrderIdRoute,
   AdminDashboardOrdersNewRoute: AdminDashboardOrdersNewRoute,
   AdminDashboardProductsProductIdRoute: AdminDashboardProductsProductIdRoute,
+  AdminDashboardProductsArrangeRoute: AdminDashboardProductsArrangeRoute,
+  AdminDashboardProductsFloristRoute: AdminDashboardProductsFloristRoute,
   AdminDashboardRolesRoleIdRoute: AdminDashboardRolesRoleIdRoute,
   AdminDashboardSignatureBouquetsProductIdRoute:
     AdminDashboardSignatureBouquetsProductIdRoute,
@@ -2077,6 +2164,7 @@ const AdminDashboardRouteChildren: AdminDashboardRouteChildren = {
   AdminDashboardAccountIndexRoute: AdminDashboardAccountIndexRoute,
   AdminDashboardArrangementTypesIndexRoute:
     AdminDashboardArrangementTypesIndexRoute,
+  AdminDashboardCategoriesIndexRoute: AdminDashboardCategoriesIndexRoute,
   AdminDashboardEventsIndexRoute: AdminDashboardEventsIndexRoute,
   AdminDashboardFloristsIndexRoute: AdminDashboardFloristsIndexRoute,
   AdminDashboardFlowersIndexRoute: AdminDashboardFlowersIndexRoute,
