@@ -298,7 +298,7 @@ function EmptyBag(props: { onShop: () => void }) {
 				onClick={props.onShop}
 				class={`${pillPrimary} mt-2 w-auto`}
 			>
-				Shop bouquets
+				Start shopping
 			</Link>
 		</div>
 	);

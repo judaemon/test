@@ -154,7 +154,7 @@ function NoOrders() {
 				Orders you place while signed in show up here so you can track them.
 			</p>
 			<Link to="/shop" class={`${pillPrimary} mt-5 w-auto px-6`}>
-				Shop bouquets
+				Start shopping
 			</Link>
 		</div>
 	);

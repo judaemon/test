@@ -1932,10 +1932,10 @@ function EmptyCheckout() {
 				Your bag is empty
 			</p>
 			<p class="text-petal-900/65">
-				Add a bouquet first, then come back to send it on its way.
+				Add something first, then come back to send it on its way.
 			</p>
 			<Link to="/shop" class={`${pillPrimary} w-auto`}>
-				Shop bouquets
+				Start shopping
 			</Link>
 		</div>
 	);

@@ -213,7 +213,7 @@ export function ShopPage() {
 		<div class="flex min-h-screen flex-col bg-cream text-petal-900">
 			<Show when={!viewOnly()}>
 				<p class="bg-petal-700 px-4 py-2 text-center text-sm font-medium text-white">
-					No more Google Sheets. Order your bouquet right here.
+					No more Google Sheets. Order right here.
 				</p>
 			</Show>
 			<SiteHeader />
@@ -240,8 +240,8 @@ export function ShopPage() {
 						when={!viewOnly()}
 						fallback={
 							<p class="mt-10 max-w-md text-base text-pretty text-petal-900/70 sm:mt-14 sm:text-lg">
-								Have a look at the bouquets we make. To order one, message us
-								and we’ll make it for you.
+								Have a look at what we make. To order, message us and we’ll get
+								it ready for you.
 							</p>
 						}
 					>
@@ -260,7 +260,7 @@ export function ShopPage() {
 							}}
 							class="inline-flex h-12 items-center justify-center rounded-full bg-petal-700 px-8 text-base font-medium text-white transition-colors outline-none hover:bg-petal-900 focus-visible:ring-2 focus-visible:ring-petal-500 focus-visible:ring-offset-2 focus-visible:ring-offset-cream"
 						>
-							{viewOnly() ? "See our bouquets" : "Shop bouquets"}
+							{viewOnly() ? "See what we make" : "Shop now"}
 						</button>
 						<button
 							type="button"
@@ -300,14 +300,17 @@ export function ShopPage() {
 											id="custom-heading"
 											class="mt-1 font-display type-soft text-2xl font-semibold sm:text-3xl"
 										>
-											Customize your bouquet
+											{/* The builder makes bouquets; paused, it's any request. */}
+											{custom().enabled
+												? "Customize your bouquet"
+												: "Something special in mind?"}
 										</h2>
 										<Show
 											when={custom().enabled}
 											fallback={
 												<p class="mt-2 max-w-xl text-petal-900/70">
-													Custom bouquets are paused for now. Message us and
-													we’ll make one for you.
+													Tell us what you’d like and we’ll put it together for
+													you.
 												</p>
 											}
 										>

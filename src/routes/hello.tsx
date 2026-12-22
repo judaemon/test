@@ -113,8 +113,8 @@ function HelloPage() {
 							>
 								<ShopCard
 									to="/shop"
-									title="Shop bouquets"
-									detail="Our signature arrangements"
+									title="Shop now"
+									detail="Our flowers and more"
 									icon={<BouquetIcon />}
 									primary
 								/>
