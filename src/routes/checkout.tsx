@@ -16,6 +16,7 @@ import {
 	Switch,
 } from "solid-js";
 import { createStore } from "solid-js/store";
+import { AddOnSuggestions } from "~/components/cart/add-on-suggestions";
 import { pillPrimary } from "~/components/cart/cart-sheet";
 import {
 	type BagBouquet,
@@ -1096,6 +1097,8 @@ function CheckoutForm(props: {
 						</Show>
 					)}
 				</Show>
+
+				<AddOnSuggestions lines={cart().lines} />
 
 				<VoucherBox
 					text={voucherText()}
