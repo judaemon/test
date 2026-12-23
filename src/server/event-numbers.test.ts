@@ -49,8 +49,8 @@ function place(email = DETAILS.email) {
 
 const event = (name: string, status: "upcoming" | "current" | "done") => ({
 	name,
-	ordersOpenOn: "2026-11-01",
-	ordersCloseOn: "2026-11-10",
+	ordersOpenAt: "2026-11-01T09:00",
+	ordersCloseAt: "2026-11-10T23:59",
 	deliveryDates: ["2026-11-14"],
 	status,
 	notes: "",

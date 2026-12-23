@@ -5,6 +5,7 @@ import {
 	EVENT_DELIVERY_DATES_MAX,
 	EVENT_MAX_ORDERS_LIMIT,
 	EVENT_STATUSES,
+	isDateTime,
 	isEventStatus,
 } from "~/lib/events";
 import { writeActivity } from "../activity-log-repo";
@@ -67,20 +68,21 @@ export const saveEventFn = createServerFn({ method: "POST" })
 		const source = asRecord(input);
 		const event = asRecord(source.event);
 		const id = text(source, "id", { max: 64, required: false });
-		const ordersOpenOn = text(event, "ordersOpenOn", {
+		// A browser may add seconds ("09:00:00"): ordering runs to the minute.
+		const ordersOpenAt = text(event, "ordersOpenAt", {
 			label: "Ordering opens",
-			max: 10,
-		});
-		const ordersCloseOn = text(event, "ordersCloseOn", {
+			max: 19,
+		}).slice(0, 16);
+		const ordersCloseAt = text(event, "ordersCloseAt", {
 			label: "Ordering closes",
-			max: 10,
-		});
-		if (!isCalendarDate(ordersOpenOn))
-			throw new InputError("Ordering opens doesn’t look like a date.");
-		if (!isCalendarDate(ordersCloseOn))
-			throw new InputError("Ordering closes doesn’t look like a date.");
-		if (ordersCloseOn < ordersOpenOn)
-			throw new InputError("Ordering can’t close before it opens.");
+			max: 19,
+		}).slice(0, 16);
+		if (!isDateTime(ordersOpenAt))
+			throw new InputError("Ordering opens needs a day and a time.");
+		if (!isDateTime(ordersCloseAt))
+			throw new InputError("Ordering closes needs a day and a time.");
+		if (ordersCloseAt <= ordersOpenAt)
+			throw new InputError("Ordering has to close after it opens.");
 		const rawDates = Array.isArray(event.deliveryDates)
 			? event.deliveryDates
 			: [];
@@ -93,7 +95,7 @@ export const saveEventFn = createServerFn({ method: "POST" })
 			throw new InputError(
 				`An event can have up to ${EVENT_DELIVERY_DATES_MAX} delivery days.`,
 			);
-		if (deliveryDates[0] < ordersOpenOn)
+		if (deliveryDates[0] < ordersOpenAt.slice(0, 10))
 			throw new InputError("Delivery days can’t be before ordering opens.");
 		const rawMax = event.maxOrders;
 		let maxOrders: number | null = null;
@@ -117,8 +119,8 @@ export const saveEventFn = createServerFn({ method: "POST" })
 			finishCurrent: source.finishCurrent === true,
 			event: {
 				name: oneSpace(text(event, "name", { label: "Name", max: 80 })),
-				ordersOpenOn,
-				ordersCloseOn,
+				ordersOpenAt,
+				ordersCloseAt,
 				deliveryDates,
 				status: event.status,
 				maxOrders,

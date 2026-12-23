@@ -8,8 +8,8 @@ export type EventInput = Omit<ShopEvent, "id">;
 interface EventRow {
 	id: string;
 	name: string;
-	orders_open_on: string;
-	orders_close_on: string;
+	orders_open_at: string;
+	orders_close_at: string;
 	delivery_dates: string;
 	status: string;
 	notes: string;
@@ -30,8 +30,8 @@ function parseDates(value: string): string[] {
 const toEvent = (row: EventRow): ShopEvent => ({
 	id: row.id,
 	name: row.name,
-	ordersOpenOn: row.orders_open_on,
-	ordersCloseOn: row.orders_close_on,
+	ordersOpenAt: row.orders_open_at,
+	ordersCloseAt: row.orders_close_at,
 	deliveryDates: parseDates(row.delivery_dates),
 	status: isEventStatus(row.status) ? row.status : "upcoming",
 	notes: row.notes,
@@ -41,7 +41,7 @@ const toEvent = (row: EventRow): ShopEvent => ({
 export function listEvents(): ShopEvent[] {
 	return (
 		getDb()
-			.query("SELECT * FROM events ORDER BY orders_open_on")
+			.query("SELECT * FROM events ORDER BY orders_open_at")
 			.all() as EventRow[]
 	).map(toEvent);
 }
@@ -75,8 +75,8 @@ export function saveEvent(id: string | null, input: EventInput) {
 	const db = getDb();
 	const params = {
 		name: input.name,
-		ordersOpenOn: input.ordersOpenOn,
-		ordersCloseOn: input.ordersCloseOn,
+		ordersOpenAt: input.ordersOpenAt,
+		ordersCloseAt: input.ordersCloseAt,
 		deliveryDates: JSON.stringify(tidyDates(input.deliveryDates)),
 		status: input.status,
 		notes: input.notes,
@@ -86,8 +86,8 @@ export function saveEvent(id: string | null, input: EventInput) {
 	if (id) {
 		const { changes } = db
 			.query(
-				`UPDATE events SET name = $name, orders_open_on = $ordersOpenOn,
-				   orders_close_on = $ordersCloseOn, delivery_dates = $deliveryDates,
+				`UPDATE events SET name = $name, orders_open_at = $ordersOpenAt,
+				   orders_close_at = $ordersCloseAt, delivery_dates = $deliveryDates,
 				   status = $status, notes = $notes, max_orders = $maxOrders, updated_at = $now
 				 WHERE id = $id`,
 			)
@@ -97,9 +97,9 @@ export function saveEvent(id: string | null, input: EventInput) {
 	}
 	const newId = `evt-${crypto.randomUUID().slice(0, 8)}`;
 	db.query(
-		`INSERT INTO events (id, name, orders_open_on, orders_close_on, delivery_dates,
+		`INSERT INTO events (id, name, orders_open_at, orders_close_at, delivery_dates,
 		   status, notes, max_orders, created_at, updated_at)
-		 VALUES ($id, $name, $ordersOpenOn, $ordersCloseOn, $deliveryDates,
+		 VALUES ($id, $name, $ordersOpenAt, $ordersCloseAt, $deliveryDates,
 		   $status, $notes, $maxOrders, $now, $now)`,
 	).run({ id: newId, ...params });
 	return newId;

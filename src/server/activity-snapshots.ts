@@ -5,7 +5,7 @@ import {
 	yesNo,
 } from "~/lib/activity-log";
 import { type CustomWrapper, wrapperColors } from "~/lib/custom-bouquet";
-import { EVENT_STATUSES, type ShopEvent } from "~/lib/events";
+import { dateTimeLabel, EVENT_STATUSES, type ShopEvent } from "~/lib/events";
 import { formatPrice } from "~/lib/product";
 import type { AdminProduct, RecipeItem } from "~/types/product";
 import { listArrangementTypes } from "./arrangement-types-repo";
@@ -101,8 +101,8 @@ export function eventSnapshot(
 	if (!event) return new Map();
 	return fields([
 		["name", "Name", event.name],
-		["ordersOpenOn", "Ordering opens", event.ordersOpenOn],
-		["ordersCloseOn", "Ordering closes", event.ordersCloseOn],
+		["ordersOpenAt", "Ordering opens", dateTimeLabel(event.ordersOpenAt)],
+		["ordersCloseAt", "Ordering closes", dateTimeLabel(event.ordersCloseAt)],
 		["deliveryDates", "Delivery days", event.deliveryDates.join(", ")],
 		["status", "Status", EVENT_STATUSES[event.status].label],
 		[

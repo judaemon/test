@@ -128,7 +128,7 @@ export function eventsForPicker() {
 		id: event.id,
 		name: event.name,
 		status: event.status,
-		ordersOpenOn: event.ordersOpenOn,
+		ordersOpenAt: event.ordersOpenAt,
 		deliveryDates: event.deliveryDates,
 		orders: counts[event.id] ?? 0,
 	}));

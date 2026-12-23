@@ -1002,6 +1002,17 @@ const MIGRATIONS: (string | ((db: Database) => void))[] = [
 	`
 	ALTER TABLE signature_bouquets ADD COLUMN option_name TEXT;
 	`,
+	// Events' ordering opens and closes at a time, not just on a day:
+	// shop-local `YYYY-MM-DDTHH:MM`. Days so far open at the start and close
+	// at the end.
+	`
+	ALTER TABLE events RENAME COLUMN orders_open_on TO orders_open_at;
+	ALTER TABLE events RENAME COLUMN orders_close_on TO orders_close_at;
+	UPDATE events SET orders_open_at = orders_open_at || 'T00:00'
+		WHERE length(orders_open_at) = 10;
+	UPDATE events SET orders_close_at = orders_close_at || 'T23:59'
+		WHERE length(orders_close_at) = 10;
+	`,
 ];
 
 declare global {

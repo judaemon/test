@@ -79,8 +79,8 @@ function EventEditor() {
 	const [draft, setDraft] = createStore({
 		savedName: loaded()?.name ?? "",
 		name: loaded()?.name ?? "",
-		ordersOpenOn: loaded()?.ordersOpenOn ?? "",
-		ordersCloseOn: loaded()?.ordersCloseOn ?? "",
+		ordersOpenAt: loaded()?.ordersOpenAt ?? "",
+		ordersCloseAt: loaded()?.ordersCloseAt ?? "",
 		deliveryDates: loaded()?.deliveryDates ?? ([] as string[]),
 		status: (loaded()?.status ?? "upcoming") as EventStatus,
 		notes: loaded()?.notes ?? "",
@@ -151,8 +151,8 @@ function EventEditor() {
 					finishCurrent,
 					event: {
 						name: draft.name,
-						ordersOpenOn: draft.ordersOpenOn,
-						ordersCloseOn: draft.ordersCloseOn,
+						ordersOpenAt: draft.ordersOpenAt,
+						ordersCloseAt: draft.ordersCloseAt,
 						deliveryDates: draft.deliveryDates,
 						status: draft.status,
 						notes: draft.notes,
@@ -229,14 +229,14 @@ function EventEditor() {
 
 					<SettingsSection
 						title="Ordering"
-						description="The days online ordering runs for this event."
+						description="When online ordering runs for this event, on the shop’s clock (Manila time)."
 					>
 						<SettingsRow label="Opens" for="event-open">
 							<input
 								id="event-open"
-								type="date"
-								value={draft.ordersOpenOn}
-								onInput={(e) => setDraft("ordersOpenOn", e.currentTarget.value)}
+								type="datetime-local"
+								value={draft.ordersOpenAt}
+								onInput={(e) => setDraft("ordersOpenAt", e.currentTarget.value)}
 								required
 								class={adminInput}
 							/>
@@ -244,16 +244,16 @@ function EventEditor() {
 						<SettingsRow
 							label="Closes"
 							for="event-close"
-							description="The last day people can order."
+							description="The last moment people can order."
 						>
 							<input
 								id="event-close"
-								type="date"
+								type="datetime-local"
 								aria-describedby="event-close-hint"
-								value={draft.ordersCloseOn}
-								min={draft.ordersOpenOn || undefined}
+								value={draft.ordersCloseAt}
+								min={draft.ordersOpenAt || undefined}
 								onInput={(e) =>
-									setDraft("ordersCloseOn", e.currentTarget.value)
+									setDraft("ordersCloseAt", e.currentTarget.value)
 								}
 								required
 								class={adminInput}
@@ -346,7 +346,7 @@ function EventEditor() {
 									type="date"
 									class={adminInput}
 									value={adding()}
-									min={draft.ordersOpenOn || undefined}
+									min={draft.ordersOpenAt.slice(0, 10) || undefined}
 									onInput={(e) => setAdding(e.currentTarget.value)}
 									// Enter adds the day rather than saving the whole form.
 									onKeyDown={(e) => {

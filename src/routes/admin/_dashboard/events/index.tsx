@@ -5,7 +5,7 @@ import { needs } from "~/components/admin/access";
 import { EventStatusBadge } from "~/components/admin/event-status";
 import { adminButton, adminCard, PageHeader } from "~/components/admin/ui";
 import {
-	dateSpan,
+	dateTimeSpan,
 	deliveryDays,
 	EVENT_STATUSES,
 	sortEvents,
@@ -116,9 +116,9 @@ function EventsPage() {
 													<dl class="mt-1.5 grid gap-x-4 gap-y-0.5 text-sm sm:grid-cols-[auto_minmax(0,1fr)]">
 														<dt class="text-petal-900/55">Ordering</dt>
 														<dd class="text-petal-900/80">
-															{dateSpan(
-																event.ordersOpenOn,
-																event.ordersCloseOn,
+															{dateTimeSpan(
+																event.ordersOpenAt,
+																event.ordersCloseAt,
 															)}
 														</dd>
 														<dt class="text-petal-900/55">Delivery</dt>
