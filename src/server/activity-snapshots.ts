@@ -5,7 +5,9 @@ import {
 	yesNo,
 } from "~/lib/activity-log";
 import { type CustomWrapper, wrapperColors } from "~/lib/custom-bouquet";
+import { shortDeliveryDate } from "~/lib/delivery-dates";
 import { dateTimeLabel, EVENT_STATUSES, type ShopEvent } from "~/lib/events";
+import type { LandingPage } from "~/lib/landing";
 import { formatPrice } from "~/lib/product";
 import type { AdminProduct, RecipeItem } from "~/types/product";
 import { listArrangementTypes } from "./arrangement-types-repo";
@@ -111,6 +113,22 @@ export function eventSnapshot(
 			event.maxOrders === null ? "No limit" : String(event.maxOrders),
 		],
 		["notes", "Notes", event.notes],
+	]);
+}
+
+/** An event's landing page, for its change history. */
+export function landingSnapshot(page: LandingPage): ActivitySnapshot {
+	const days = page.days.map(shortDeliveryDate).join(", ");
+	return fields([
+		["landingHeading", "Landing page heading", page.heading],
+		["landingMessage", "Landing page message", page.message],
+		["landingLabel", "Form tag", page.label],
+		["landingTitle", "Form title", page.title],
+		["landingIntro", "Form text", page.intro],
+		["landingPoints", "Form points", page.points.join(" · ")],
+		["landingButton", "Form button", page.button],
+		["landingThanks", "Thank-you note", page.thanks],
+		["landingDays", "Form days", days || "The delivery days"],
 	]);
 }
 

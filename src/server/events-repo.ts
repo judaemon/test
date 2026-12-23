@@ -1,6 +1,7 @@
 import { tidyDates } from "~/lib/delivery-dates";
 import type { EventStatus, ShopEvent } from "~/lib/events";
 import { isEventStatus } from "~/lib/events";
+import { type LandingPage, readLanding } from "~/lib/landing";
 import { getDb, nowIso } from "./db";
 
 export type EventInput = Omit<ShopEvent, "id">;
@@ -155,4 +156,25 @@ export function eventOrderCounts(): Record<string, number> {
 		)
 		.all() as { id: string; n: number }[];
 	return Object.fromEntries(rows.map((row) => [row.id, row.n]));
+}
+
+/** An event's landing page, with the default for anything not saved. */
+export function getEventLanding(id: string): LandingPage {
+	const row = getDb()
+		.query("SELECT landing FROM events WHERE id = $id")
+		.get({ id }) as { landing: string } | null;
+	try {
+		return readLanding(row ? JSON.parse(row.landing) : {});
+	} catch {
+		return readLanding({});
+	}
+}
+
+export function saveEventLanding(id: string, page: LandingPage) {
+	const { changes } = getDb()
+		.query(
+			"UPDATE events SET landing = $landing, updated_at = $now WHERE id = $id",
+		)
+		.run({ id, landing: JSON.stringify(page), now: nowIso() });
+	if (changes === 0) throw new Error("Event not found");
 }

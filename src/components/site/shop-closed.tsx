@@ -14,8 +14,10 @@ import {
 import { SERIAL_NUMBER_MAX, serialDigits } from "~/lib/checkout";
 import { TAGLINE } from "~/lib/contact";
 import { shortDeliveryDate } from "~/lib/delivery-dates";
+import { DEFAULT_LANDING, splitPoint } from "~/lib/landing";
 import {
 	checkWish,
+	type LandingForm,
 	WISH_DATES,
 	WISH_NAME_MAX,
 	type WishField,
@@ -31,11 +33,14 @@ import { addShopWishFn } from "~/server/shop-status";
 export function ShopClosed(props: {
 	heading: string;
 	message: string;
-	/** The current event's delivery days, to say which one they'll come. */
+	/** The days the form offers, to say which one they'll come. */
 	days?: readonly string[];
+	/** The form's words, from the event's landing page. */
+	form?: LandingForm;
 	preview?: boolean;
 }) {
 	const days = () => (props.days?.length ? props.days : WISH_DATES);
+	const form = () => props.form ?? DEFAULT_LANDING;
 	const [name, setName] = createSignal("");
 	const [company, setCompany] = createSignal("");
 	const [serialNumber, setSerialNumber] = createSignal("");
@@ -149,7 +154,7 @@ export function ShopClosed(props: {
 								href="#wish-heading"
 								class="mt-6 inline-flex h-11 items-center gap-1.5 rounded-full border border-petal-200 bg-white/80 px-5 text-sm font-medium text-petal-700 outline-none transition-colors hover:bg-white focus-visible:ring-2 focus-visible:ring-petal-500 @4xl:hidden"
 							>
-								Buying at the event? Signify your interest ↓
+								{form().button} ↓
 							</a>
 						</Show>
 						<MoreLinks class="mt-9 hidden @4xl:flex" />
@@ -168,51 +173,49 @@ export function ShopClosed(props: {
 									<p class="mt-4 font-display text-2xl font-semibold text-balance">
 										Thank you, {thanked()}!
 									</p>
-									<p class="mt-2 text-petal-900/70">
-										Your interest is noted. See you at the event, where you can
-										choose and buy your bouquet ♡
+									<p class="mt-2 whitespace-pre-line text-petal-900/70">
+										{form().thanks}
 									</p>
 								</div>
 							}
 						>
 							<span class="inline-flex items-center gap-1.5 rounded-full bg-petal-50 px-3 py-1 text-xs font-medium uppercase tracking-[0.16em] text-petal-700">
 								<Sparkle class="size-2.5" />
-								Extra bouquets
+								{form().label}
 							</span>
 							<h2
 								id="wish-heading"
 								class="mt-4 font-display text-2xl font-semibold leading-snug text-balance @4xl:text-[28px]"
 							>
-								Want to buy a bouquet at the event?
+								{form().title}
 							</h2>
-							<p class="mt-2 text-petal-900/70">
-								We’re bringing extra bouquets to the event, and you can buy one
-								there. Signify your interest with your details and the day
-								you’ll be there, so we know how many to bring.
+							<p class="mt-2 whitespace-pre-line text-petal-900/70">
+								{form().intro}
 							</p>
-							{/* Said plainly, so nobody thinks they've ordered or reserved. */}
-							<ul
-								id="wish-note"
-								class="mt-4 flex flex-col gap-2 rounded-2xl bg-petal-50/70 px-4 py-3 text-sm"
-							>
-								<li class="flex gap-2.5">
-									<CheckIcon />
-									<span>
-										This is{" "}
-										<strong class="font-semibold">
-											not an order or a reservation
-										</strong>
-										.
-									</span>
-								</li>
-								<li class="flex gap-2.5">
-									<CheckIcon />
-									<span>
-										<strong class="font-semibold">No payment now.</strong>{" "}
-										Choose and pay at the event.
-									</span>
-								</li>
-							</ul>
+							{/* Said plainly, so nobody is unsure what they're signing up for. */}
+							<Show when={form().points.length}>
+								<ul
+									id="wish-note"
+									class="mt-4 flex flex-col gap-2 rounded-2xl bg-petal-50/70 px-4 py-3 text-sm"
+								>
+									<For each={form().points}>
+										{(point) => {
+											const { bold, rest } = splitPoint(point);
+											return (
+												<li class="flex gap-2.5">
+													<CheckIcon />
+													<span>
+														<Show when={bold}>
+															<strong class="font-semibold">{bold}</strong>{" "}
+														</Show>
+														{rest}
+													</span>
+												</li>
+											);
+										}}
+									</For>
+								</ul>
+							</Show>
 							<form class="mt-5 flex flex-col gap-4" onSubmit={send} noValidate>
 								<div class="flex flex-col gap-2">
 									<label class="text-sm font-medium" for="wish-name">
@@ -232,7 +235,11 @@ export function ShopClosed(props: {
 										}}
 										aria-invalid={!!errors().name}
 										aria-describedby={
-											errors().name ? "wish-name-error" : "wish-note"
+											errors().name
+												? "wish-name-error"
+												: form().points.length
+													? "wish-note"
+													: undefined
 										}
 										class={cn(
 											fieldClass,
@@ -372,7 +379,7 @@ export function ShopClosed(props: {
 									disabled={sending()}
 									class="inline-flex h-12 w-full items-center justify-center rounded-full bg-petal-700 px-6 font-medium text-white transition-colors outline-none hover:bg-petal-900 focus-visible:ring-2 focus-visible:ring-petal-500 focus-visible:ring-offset-2 disabled:opacity-60"
 								>
-									{sending() ? "Saving…" : "Signify my interest"}
+									{sending() ? "Saving…" : form().button}
 								</button>
 							</form>
 						</Show>

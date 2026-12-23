@@ -1,24 +1,27 @@
 import { createServerFn } from "@tanstack/solid-start";
-
-import {
-	checkWish,
-	SHOP_HEADING_MAX,
-	SHOP_MESSAGE_MAX,
-	SHOP_MODES,
-	type ShopStatus,
-	type WishField,
-} from "~/lib/shop-status";
+import { diffSnapshots } from "~/lib/activity-log";
+import { isCalendarDate, tidyDates } from "~/lib/delivery-dates";
+import { LANDING_LIMITS, type LandingPage } from "~/lib/landing";
+import { checkWish, type WishField } from "~/lib/shop-status";
+import { writeActivity } from "./activity-log-repo";
+import { landingSnapshot } from "./activity-snapshots";
 import { requirePermission } from "./admin-auth";
 import { dedicationCardsOn } from "./dedication-cards-repo";
-import { currentEvent, eventOrderCount } from "./events-repo";
+import {
+	currentEvent,
+	eventOrderCount,
+	getEvent,
+	getEventLanding,
+	saveEventLanding,
+} from "./events-repo";
+import { staffActor } from "./order-actor";
 import {
 	addShopWish,
 	deleteShopWish,
 	getShopStatus,
 	listShopWishes,
-	saveShopStatus,
 } from "./shop-status-repo";
-import { asRecord, oneOf, text } from "./validate";
+import { asRecord, InputError, text } from "./validate";
 
 /** Admin → Interested buyers: the names left on the fully booked page. */
 export const listShopWishesFn = createServerFn({ method: "GET" }).handler(
@@ -43,40 +46,87 @@ export const getShopAdminFn = createServerFn({ method: "GET" }).handler(
 						name: event.name,
 						maxOrders: event.maxOrders,
 						orders: eventOrderCount(event.id),
+						deliveryDates: event.deliveryDates,
 					}
 				: null,
+			/** The current event's landing page, to edit. */
+			landing: event ? getEventLanding(event.id) : null,
 		};
 	},
 );
 
 /**
- * The fully booked message is the owner's to change. The mode is kept as
- * sent, but the shop follows the events whatever it says.
+ * Saves the current event's landing page (Admin → Landing page): the fully
+ * booked message on the left, the interest form's words and days on the right.
  */
-export const saveShopStatusFn = createServerFn({ method: "POST" })
-	.validator((input: unknown): ShopStatus => {
+export const saveLandingFn = createServerFn({ method: "POST" })
+	.validator((input: unknown) => {
 		const source = asRecord(input);
-		return {
-			mode: oneOf(source.mode, SHOP_MODES, "Shop mode"),
-			heading: text(source, "heading", {
-				label: "The heading",
-				max: SHOP_HEADING_MAX,
+		const page = asRecord(source.landing);
+		const L = LANDING_LIMITS;
+		const message = text(
+			{
+				message:
+					typeof page.message === "string"
+						? page.message.replace(/\r\n?/g, "\n")
+						: "",
+			},
+			"message",
+			{ label: "The message", max: L.message },
+		);
+		const rawPoints = Array.isArray(page.points) ? page.points : [];
+		const points = rawPoints
+			.filter((p): p is string => typeof p === "string")
+			.map((p) => p.replace(/\s+/g, " ").trim())
+			.filter(Boolean);
+		if (points.length > L.points)
+			throw new InputError(`Keep it to ${L.points} points or fewer.`);
+		if (points.some((p) => p.length > L.point))
+			throw new InputError(
+				`Each point must be ${L.point} characters or fewer.`,
+			);
+		const rawDays = Array.isArray(page.days) ? page.days : [];
+		if (!rawDays.every((d) => typeof d === "string" && isCalendarDate(d)))
+			throw new InputError("A day doesn’t look like a date.");
+		const days = tidyDates(rawDays as string[]);
+		if (days.length > L.days)
+			throw new InputError(`The form can offer up to ${L.days} days.`);
+		const landing: LandingPage = {
+			heading: text(page, "heading", { label: "The heading", max: L.heading }),
+			message,
+			label: text(page, "label", { label: "The tag", max: L.label }),
+			title: text(page, "title", { label: "The form title", max: L.title }),
+			intro: text(page, "intro", { label: "The form text", max: L.intro }),
+			points,
+			button: text(page, "button", { label: "The button", max: L.button }),
+			thanks: text(page, "thanks", {
+				label: "The thank-you note",
+				max: L.thanks,
 			}),
-			message: text(
-				{
-					message:
-						typeof source.message === "string"
-							? source.message.replace(/\r\n?/g, "\n")
-							: "",
-				},
-				"message",
-				{ label: "The message", max: SHOP_MESSAGE_MAX },
-			),
+			days,
 		};
+		return { eventId: text(source, "eventId", { max: 64 }), landing };
 	})
 	.handler(async ({ data }) => {
-		await requirePermission("shop.manage");
-		return saveShopStatus(data);
+		const user = await requirePermission("shop.manage");
+		const event = getEvent(data.eventId);
+		if (!event) throw new InputError("That event was deleted.");
+		const before = getEventLanding(event.id);
+		saveEventLanding(event.id, data.landing);
+		const after = getEventLanding(event.id);
+		const changes = diffSnapshots(
+			landingSnapshot(before),
+			landingSnapshot(after),
+		);
+		if (changes.length)
+			writeActivity(
+				"events",
+				{ id: event.id, name: event.name },
+				staffActor(user),
+				"edited",
+				changes,
+			);
+		return after;
 	});
 
 export type WishResult =

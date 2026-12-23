@@ -118,6 +118,7 @@ function ShopGate() {
 					heading={shop().heading}
 					message={shop().message}
 					days={shop().days}
+					form={shop().form}
 				/>
 			</Match>
 			<Match

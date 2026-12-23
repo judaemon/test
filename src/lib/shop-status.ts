@@ -1,5 +1,6 @@
 import { CIVILIAN, companyColor } from "~/lib/cadets";
 import { SERIAL_NUMBER_MAX, serialDigits } from "~/lib/checkout";
+import type { LandingPage } from "~/lib/landing";
 
 /**
  * How the online shop runs:
@@ -16,8 +17,10 @@ export interface ShopStatus {
 	mode: ShopMode;
 	heading: string;
 	message: string;
-	/** The current event's delivery days, offered on the fully booked form. */
+	/** The days the fully booked form offers: the current event's. */
 	days?: string[];
+	/** The fully booked form's words, from the current event's landing page. */
+	form?: LandingForm;
 	/** With a current event: when its online ordering runs, and where it is. */
 	ordering?: {
 		opensAt: string;
@@ -25,6 +28,12 @@ export interface ShopStatus {
 		phase: OrderingPhase;
 	};
 }
+
+/** The right side of the landing page, without the days. */
+export type LandingForm = Pick<
+	LandingPage,
+	"label" | "title" | "intro" | "points" | "button" | "thanks"
+>;
 
 /**
  * Where the current event's ordering is: not open yet, open, or over. It
