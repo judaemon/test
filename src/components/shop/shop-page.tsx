@@ -34,6 +34,7 @@ import {
 	useArrangementTypes,
 	useCatalog,
 	useCustomSettings,
+	useEventName,
 	useShopMode,
 	useSizes,
 } from "~/lib/use-catalog";
@@ -56,6 +57,7 @@ function scrollToId(id: string) {
 export function ShopPage() {
 	const shopMode = useShopMode();
 	const viewOnly = () => shopMode() === "view";
+	const eventName = useEventName();
 	const allProducts = useCatalog();
 	const sizes = useSizes();
 	const search = useSearch({ strict: false }) as () => ShopFilters;
@@ -245,12 +247,18 @@ export function ShopPage() {
 							</p>
 						}
 					>
-						<p class="mt-10 text-sm font-medium uppercase tracking-[0.3em] text-petal-900/60 sm:mt-14 sm:text-base">
-							Soft launch for
-						</p>
-						<p class="mt-3 font-display type-soft text-5xl font-semibold leading-[0.95] tracking-tight text-balance sm:text-7xl lg:text-8xl">
-							BATTALION HOP 2027
-						</p>
+						<Show when={eventName()}>
+							{(name) => (
+								<>
+									<p class="mt-10 text-sm font-medium uppercase tracking-[0.3em] text-petal-900/60 sm:mt-14 sm:text-base">
+										Now taking orders for
+									</p>
+									<p class="mt-3 font-display type-soft text-5xl font-semibold uppercase leading-[0.95] tracking-tight text-balance sm:text-7xl lg:text-8xl">
+										{name()}
+									</p>
+								</>
+							)}
+						</Show>
 					</Show>
 					<div class="mt-10 flex flex-col items-center gap-3 sm:flex-row">
 						<button

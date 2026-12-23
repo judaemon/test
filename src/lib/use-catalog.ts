@@ -101,6 +101,14 @@ export function useShopMode() {
 	});
 }
 
+/** The name of the event marked current in Admin → Events, if any (from the root route). */
+export function useEventName() {
+	return useLoaderData({
+		from: "__root__",
+		select: (data) => data.eventName,
+	});
+}
+
 /** The signed-in shopper, or null for guests (from the root route). */
 export function useSessionUser() {
 	return useRouteContext({

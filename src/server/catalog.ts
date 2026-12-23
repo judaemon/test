@@ -10,6 +10,7 @@ import {
 } from "./catalog-repo";
 import { getCustomSettings } from "./custom-repo";
 import { getDb } from "./db";
+import { currentEvent } from "./events-repo";
 import { listLiveOrderPromos } from "./order-promos-repo";
 import { listLiveSales } from "./sales-repo";
 import { getShopStatus } from "./shop-status-repo";
@@ -46,6 +47,8 @@ export const getCatalog = createServerFn({ method: "GET" }).handler(
 			orderPromos: listLiveOrderPromos(),
 			// Closed when orders are full: shopping pages show its notice instead.
 			shop: getShopStatus(),
+			// The current event in Admin → Events, named on the landing page.
+			eventName: currentEvent()?.name ?? null,
 		};
 	},
 );
