@@ -24,6 +24,7 @@ import {
 	DEFAULT_LANDING,
 	LANDING_LIMITS,
 	type LandingPage,
+	spokenDays,
 } from "~/lib/landing";
 import { can } from "~/lib/permissions";
 import { cn } from "~/lib/utils";
@@ -58,7 +59,9 @@ function LandingPageEditor() {
 	const mode = () => initial().status.mode;
 	const event = () => initial().event;
 	const deliveryDates = () => event()?.deliveryDates ?? [];
-	const wishCount = () => initial().wishes.length;
+	/** Names left for this event: the ones this page collects. */
+	const wishCount = () =>
+		initial().wishes.filter((wish) => wish.eventId === event()?.id).length;
 
 	/** The page as a draft; its days start as the delivery days when it has none. */
 	const toDraft = (page: LandingPage): Draft => ({
@@ -220,6 +223,31 @@ function LandingPageEditor() {
 
 				<div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
 					<form onSubmit={save} class="grid min-w-0 gap-8">
+						{/* The event's own details, filled in wherever they're typed. */}
+						<div class={cn(adminCard, "px-5 py-4 text-sm")}>
+							<p class="font-medium">Words that fill themselves in</p>
+							<p class="mt-1 text-petal-900/70">
+								Type these anywhere below and the page shows this event’s
+								details, so the words stay right from event to event.
+							</p>
+							<dl class="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
+								<dt>
+									<code class="rounded-md bg-petal-50 px-1.5 py-0.5 font-medium text-petal-700">
+										{"{event}"}
+									</code>
+								</dt>
+								<dd class="text-petal-900/80">{event()?.name}</dd>
+								<dt>
+									<code class="rounded-md bg-petal-50 px-1.5 py-0.5 font-medium text-petal-700">
+										{"{days}"}
+									</code>
+								</dt>
+								<dd class="text-petal-900/80">
+									{spokenDays(draft.days)}
+									<span class="text-petal-900/55"> (the days on the form)</span>
+								</dd>
+							</dl>
+						</div>
 						<fieldset disabled={!canChange()} class="contents">
 							<SettingsSection
 								title="Left side: the message"
@@ -463,6 +491,7 @@ function LandingPageEditor() {
 						{/* The names left on this page have their own table. */}
 						<Link
 							to="/admin/interested"
+							search={{ event: event()?.id }}
 							class="group flex items-center gap-4 rounded-2xl border border-petal-100 bg-white px-5 py-4 transition-colors outline-none hover:border-petal-200 hover:bg-petal-50/60 focus-visible:ring-2 focus-visible:ring-petal-500"
 						>
 							<span class="min-w-0 flex-1">
@@ -473,8 +502,8 @@ function LandingPageEditor() {
 									</span>
 								</span>
 								<span class="mt-0.5 block text-sm text-petal-900/65">
-									People who left their name on this page. See, search and copy
-									them on their own page.
+									People who left their name on {event()?.name}’s page. See,
+									search and copy them on their own page.
 								</span>
 							</span>
 							<span
@@ -511,6 +540,7 @@ function LandingPageEditor() {
 									button: draft.button || DEFAULT_LANDING.button,
 									thanks: draft.thanks || DEFAULT_LANDING.thanks,
 								}}
+								eventName={event()?.name}
 								preview
 							/>
 						</div>

@@ -14,7 +14,7 @@ import {
 import { SERIAL_NUMBER_MAX, serialDigits } from "~/lib/checkout";
 import { TAGLINE } from "~/lib/contact";
 import { shortDeliveryDate } from "~/lib/delivery-dates";
-import { DEFAULT_LANDING, splitPoint } from "~/lib/landing";
+import { DEFAULT_LANDING, fillLanding, splitPoint } from "~/lib/landing";
 import {
 	checkWish,
 	type LandingForm,
@@ -37,10 +37,25 @@ export function ShopClosed(props: {
 	days?: readonly string[];
 	/** The form's words, from the event's landing page. */
 	form?: LandingForm;
+	/** The event's name, for `{event}` in the words. */
+	eventName?: string;
 	preview?: boolean;
 }) {
 	const days = () => (props.days?.length ? props.days : WISH_DATES);
-	const form = () => props.form ?? DEFAULT_LANDING;
+	/** The words with `{event}` and `{days}` filled in. */
+	const fill = (text: string) =>
+		fillLanding(text, { event: props.eventName ?? "", days: days() });
+	const form = (): LandingForm => {
+		const words = props.form ?? DEFAULT_LANDING;
+		return {
+			label: fill(words.label),
+			title: fill(words.title),
+			intro: fill(words.intro),
+			points: words.points.map(fill),
+			button: fill(words.button),
+			thanks: fill(words.thanks),
+		};
+	};
 	const [name, setName] = createSignal("");
 	const [company, setCompany] = createSignal("");
 	const [serialNumber, setSerialNumber] = createSignal("");
@@ -92,7 +107,7 @@ export function ShopClosed(props: {
 	};
 
 	const paragraphs = () =>
-		props.message
+		fill(props.message)
 			.split(/\n\s*\n/)
 			.map((part) => part.trim())
 			.filter(Boolean);
@@ -141,7 +156,7 @@ export function ShopClosed(props: {
 						</div>
 
 						<h1 class="font-display type-soft text-[32px] font-semibold leading-[1.1] text-balance @lg:text-4xl @4xl:text-[52px] @4xl:leading-[1.05]">
-							{props.heading}
+							{fill(props.heading)}
 						</h1>
 						<div class="mx-auto mt-5 flex max-w-[34rem] flex-col gap-3.5 text-[15px] leading-relaxed text-petal-900/75 text-pretty @lg:text-base @4xl:mx-0 @4xl:mt-6 @4xl:text-[17px]">
 							<For each={paragraphs()}>

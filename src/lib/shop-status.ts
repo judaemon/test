@@ -21,6 +21,8 @@ export interface ShopStatus {
 	days?: string[];
 	/** The fully booked form's words, from the current event's landing page. */
 	form?: LandingForm;
+	/** The current event's name, for `{event}` in the landing page's words. */
+	eventName?: string;
 	/** With a current event: when its online ordering runs, and where it is. */
 	ordering?: {
 		opensAt: string;

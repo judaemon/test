@@ -39,6 +39,7 @@ export function getShopStatus(): ShopStatus {
 		heading,
 		message,
 		form,
+		eventName: event.name,
 		mode,
 		days: offered.length ? offered : [...WISH_DATES],
 		ordering: {

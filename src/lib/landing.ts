@@ -41,14 +41,15 @@ export const LANDING_LIMITS = {
 	days: 10,
 } as const;
 
-/** The page as it was before it could be changed: where a new event starts. */
+/** What every event's page starts as, with its name and days filled in. */
 export const DEFAULT_LANDING: LandingPage = {
 	heading: DEFAULT_SHOP_STATUS.heading,
-	message: DEFAULT_SHOP_STATUS.message,
+	message:
+		"Your love for ORAIA filled our orders faster than we ever imagined, so we’ve closed online ordering to give every bouquet the care it deserves.\n\nTo everyone who ordered: thank you, we can’t wait for you to see them.\n\nMissed out? Don’t worry. We’re bringing extra bouquets to {event}. Come find us on {days}!",
 	label: "Extra bouquets",
 	title: "Want to buy a bouquet at the event?",
 	intro:
-		"We’re bringing extra bouquets to the event, and you can buy one there. Signify your interest with your details and the day you’ll be there, so we know how many to bring.",
+		"We’re bringing extra bouquets to {event}, and you can buy one there. Signify your interest with your details and the day you’ll be there, so we know how many to bring.",
 	points: [
 		"This is not an order or a reservation.",
 		"No payment now. Choose and pay at the event.",
@@ -106,4 +107,44 @@ export function splitPoint(point: string): { bold: string; rest: string } {
 	return match
 		? { bold: match[1], rest: match[2] }
 		: { bold: "", rest: point.trim() };
+}
+
+/** What the page's words can name, filled in where they show. */
+export const LANDING_PLACEHOLDERS = {
+	event: "the event’s name",
+	days: "the days on the form",
+} as const;
+
+const MONTH = (date: string) =>
+	new Date(`${date}T00:00:00Z`).toLocaleDateString("en-PH", {
+		timeZone: "UTC",
+		month: "long",
+	});
+const DAY = (date: string) => String(Number(date.slice(8, 10)));
+
+/**
+ * The days as people say them: "January 7", "January 7 and 8",
+ * "January 31 and February 1", "November 13, 14 and 15".
+ */
+export function spokenDays(dates: readonly string[]) {
+	const sorted = tidyDates(dates);
+	if (!sorted.length) return "the event";
+	const parts: string[] = [];
+	sorted.forEach((date, i) => {
+		const sameMonth = i > 0 && MONTH(sorted[i - 1]) === MONTH(date);
+		parts.push(sameMonth ? DAY(date) : `${MONTH(date)} ${DAY(date)}`);
+	});
+	return parts.length === 1
+		? parts[0]
+		: `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
+/** Fills `{event}` and `{days}` in. Anything else in braces stays as typed. */
+export function fillLanding(
+	text: string,
+	values: { event: string; days: readonly string[] },
+) {
+	return text
+		.replace(/\{event\}/gi, values.event || "the event")
+		.replace(/\{days\}/gi, () => spokenDays(values.days));
 }

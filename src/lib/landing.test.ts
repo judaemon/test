@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import {
 	DEFAULT_LANDING,
+	fillLanding,
 	landingDays,
 	readLanding,
 	splitPoint,
+	spokenDays,
 } from "./landing";
 
 describe("readLanding", () => {
@@ -47,5 +49,38 @@ describe("splitPoint", () => {
 			bold: "",
 			rest: "We’ll hold one for you.",
 		});
+	});
+});
+
+describe("spokenDays", () => {
+	test("as people say them", () => {
+		expect(spokenDays(["2027-01-07"])).toBe("January 7");
+		expect(spokenDays(["2027-01-08", "2027-01-07"])).toBe("January 7 and 8");
+		expect(spokenDays(["2026-11-13", "2026-11-14", "2026-11-15"])).toBe(
+			"November 13, 14 and 15",
+		);
+		expect(spokenDays(["2027-01-31", "2027-02-01"])).toBe(
+			"January 31 and February 1",
+		);
+	});
+});
+
+describe("fillLanding", () => {
+	test("names the event and its days", () => {
+		expect(
+			fillLanding("Find us at {event} on {days}!", {
+				event: "Sec Ball",
+				days: ["2027-01-07", "2027-01-08"],
+			}),
+		).toBe("Find us at Sec Ball on January 7 and 8!");
+	});
+	test("other braces stay as typed", () => {
+		expect(fillLanding("{name} ♡", { event: "Hop", days: [] })).toBe(
+			"{name} ♡",
+		);
+	});
+	test("the default page names no fixed date", () => {
+		expect(DEFAULT_LANDING.message).not.toContain("November");
+		expect(DEFAULT_LANDING.message).toContain("{days}");
 	});
 });

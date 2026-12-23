@@ -19,6 +19,7 @@ import {
 	STYLE_WRAPPERS_SQL,
 	wrapperIdForName,
 } from "./bouquet-tables";
+import { eventLanding } from "./migrations/event-landing";
 import { eventOrderNumbers } from "./migrations/event-order-numbers";
 import { ordersToEvent } from "./migrations/orders-to-event";
 import { rolesTables } from "./migrations/roles";
@@ -1013,17 +1014,8 @@ const MIGRATIONS: (string | ((db: Database) => void))[] = [
 	UPDATE events SET orders_close_at = orders_close_at || 'T23:59'
 		WHERE length(orders_close_at) = 10;
 	`,
-	// Each event has its own landing page (the fully booked page), as JSON:
-	// see \`LandingPage\`. Every event starts from the message saved so far.
-	`
-	ALTER TABLE events ADD COLUMN landing TEXT NOT NULL DEFAULT '{}';
-	UPDATE events SET landing = (
-		SELECT json_object(
-			'heading', coalesce(json_extract(value, '$.heading'), ''),
-			'message', coalesce(json_extract(value, '$.message'), ''))
-		FROM settings WHERE key = 'shop_status')
-	WHERE EXISTS (SELECT 1 FROM settings WHERE key = 'shop_status');
-	`,
+	// Each event has its own landing page (the fully booked page).
+	eventLanding,
 ];
 
 declare global {
