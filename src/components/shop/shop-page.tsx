@@ -388,7 +388,7 @@ export function ShopPage() {
 											? "Something else in mind?"
 											: "Order by message"}
 									</p>
-									<p class="-mt-2 text-sm text-petal-900/65">
+									<p class="-mt-2 mb-1 text-sm text-pretty text-petal-900/65">
 										Send us a photo or an idea and we’ll quote it.
 									</p>
 									<MessageLinks />
@@ -655,64 +655,69 @@ export function ShopPage() {
 	);
 }
 
+const MESSAGE_APPS = [
+	{
+		name: "Facebook",
+		url: () => CONTACT.facebookUrl,
+		color: "fill-[#1877f2]",
+		icon: "M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12Z",
+	},
+	{
+		name: "Signal",
+		url: () => CONTACT.signalUrl,
+		color: "fill-[#3a76f0]",
+		icon: "M12 1.5C6.2 1.5 1.5 5.9 1.5 11.4c0 2.1.7 4 1.9 5.6L2.2 21.8l4.9-1.3c1.5.8 3.2 1.2 4.9 1.2 5.8 0 10.5-4.4 10.5-9.9S17.8 1.5 12 1.5Z",
+	},
+	{
+		name: "Telegram",
+		url: () => CONTACT.telegramUrl,
+		color: "fill-[#229ed9]",
+		icon: "M12 0a12 12 0 1 0 0 24 12 12 0 0 0 0-24Zm5.6 8.2-1.9 9c-.1.6-.5.8-1 .5l-2.9-2.1-1.4 1.3c-.2.2-.3.3-.6.3l.2-3 5.4-4.9c.2-.2 0-.3-.3-.1l-6.7 4.2-2.9-.9c-.6-.2-.6-.6.1-.9l11.3-4.4c.5-.2 1 .1.7 1Z",
+	},
+];
+
 /** Ways to message us, and the number to call or text. */
 function MessageLinks() {
 	return (
 		<>
-			<a
-				href={CONTACT.facebookUrl}
-				target="_blank"
-				rel="noreferrer"
-				class="inline-flex h-10 items-center gap-2.5 rounded-full border border-petal-200 bg-white px-4 text-sm font-medium transition-colors outline-none hover:bg-petal-50 focus-visible:ring-2 focus-visible:ring-petal-500"
-			>
-				<svg
-					aria-hidden="true"
-					viewBox="0 0 24 24"
-					class="size-4 shrink-0 fill-[#1877f2]"
-				>
-					<path d="M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12Z" />
-				</svg>
-				Message on Facebook
-			</a>
-			<a
-				href={CONTACT.signalUrl}
-				target="_blank"
-				rel="noreferrer"
-				class="inline-flex h-10 items-center gap-2.5 rounded-full border border-petal-200 bg-white px-4 text-sm font-medium transition-colors outline-none hover:bg-petal-50 focus-visible:ring-2 focus-visible:ring-petal-500"
-			>
-				<svg
-					aria-hidden="true"
-					viewBox="0 0 24 24"
-					class="size-4 shrink-0 fill-[#3a76f0]"
-				>
-					<path d="M12 1.5C6.2 1.5 1.5 5.9 1.5 11.4c0 2.1.7 4 1.9 5.6L2.2 21.8l4.9-1.3c1.5.8 3.2 1.2 4.9 1.2 5.8 0 10.5-4.4 10.5-9.9S17.8 1.5 12 1.5Z" />
-				</svg>
-				Message on Signal
-			</a>
-			<a
-				href={CONTACT.telegramUrl}
-				target="_blank"
-				rel="noreferrer"
-				class="inline-flex h-10 items-center gap-2.5 rounded-full border border-petal-200 bg-white px-4 text-sm font-medium transition-colors outline-none hover:bg-petal-50 focus-visible:ring-2 focus-visible:ring-petal-500"
-			>
-				<svg
-					aria-hidden="true"
-					viewBox="0 0 24 24"
-					class="size-4 shrink-0 fill-[#229ed9]"
-				>
-					<path d="M12 0a12 12 0 1 0 0 24 12 12 0 0 0 0-24Zm5.6 8.2-1.9 9c-.1.6-.5.8-1 .5l-2.9-2.1-1.4 1.3c-.2.2-.3.3-.6.3l.2-3 5.4-4.9c.2-.2 0-.3-.3-.1l-6.7 4.2-2.9-.9c-.6-.2-.6-.6.1-.9l11.3-4.4c.5-.2 1 .1.7 1Z" />
-				</svg>
-				Message on Telegram
-			</a>
+			<ul class="flex flex-col gap-2">
+				<For each={MESSAGE_APPS}>
+					{(app) => (
+						<li>
+							<a
+								href={app.url()}
+								target="_blank"
+								rel="noreferrer"
+								aria-label={`Message us on ${app.name} (opens in a new tab)`}
+								class="group flex h-11 w-full items-center gap-3 rounded-xl border border-petal-200 bg-white px-4 text-sm font-medium transition-colors outline-none hover:border-petal-300 hover:bg-petal-50 focus-visible:ring-2 focus-visible:ring-petal-500"
+							>
+								<svg
+									aria-hidden="true"
+									viewBox="0 0 24 24"
+									class={`size-[18px] shrink-0 ${app.color}`}
+								>
+									<path d={app.icon} />
+								</svg>
+								<span class="flex-1">{app.name}</span>
+								<span
+									aria-hidden="true"
+									class="text-petal-900/35 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-petal-700"
+								>
+									↗
+								</span>
+							</a>
+						</li>
+					)}
+				</For>
+			</ul>
 			<p class="text-sm text-petal-900/65">
 				Or call or text{" "}
 				<a
 					href={`tel:${CONTACT.phone.replace(/\s/g, "")}`}
-					class="font-medium text-petal-700 underline underline-offset-2"
+					class="font-medium whitespace-nowrap text-petal-700 underline underline-offset-2"
 				>
 					{CONTACT.phone}
 				</a>
-				.
 			</p>
 		</>
 	);
