@@ -18,18 +18,49 @@ export interface ShopStatus {
 	message: string;
 	/** The current event's delivery days, offered on the fully booked form. */
 	days?: string[];
+	/** With a current event: when its online ordering runs, and where it is. */
+	ordering?: {
+		opensAt: string;
+		closesAt: string;
+		phase: OrderingPhase;
+	};
+}
+
+/**
+ * Where the current event's ordering is: not open yet, open, or over. It
+ * opens at `opensAt` and stops at `closesAt` (shop-local
+ * `YYYY-MM-DDTHH:MM`, so they compare as text).
+ */
+export type OrderingPhase = "soon" | "open" | "over";
+
+export function orderingPhase(
+	event: { ordersOpenAt: string; ordersCloseAt: string },
+	/** Now on the shop's clock, `YYYY-MM-DDTHH:MM`. */
+	now: string,
+): OrderingPhase {
+	if (now < event.ordersOpenAt) return "soon";
+	if (now >= event.ordersCloseAt) return "over";
+	return "open";
 }
 
 /**
  * How the shop runs follows the events: with no current event it's view
- * only; with one it takes orders until it has its most orders, then it's
- * fully booked. Cancelled orders don't count.
+ * only, and so it is before the current one's ordering opens and once it
+ * closes. While ordering runs it takes orders until it has its most, then
+ * it's fully booked. Cancelled orders don't count.
  */
 export function shopModeForEvent(
-	event: { maxOrders: number | null } | null,
+	event: {
+		maxOrders: number | null;
+		ordersOpenAt: string;
+		ordersCloseAt: string;
+	} | null,
 	orders: number,
+	/** Now on the shop's clock, `YYYY-MM-DDTHH:MM`. */
+	now: string,
 ): ShopMode {
 	if (!event) return "view";
+	if (orderingPhase(event, now) !== "open") return "view";
 	if (event.maxOrders !== null && orders >= event.maxOrders) return "closed";
 	return "open";
 }

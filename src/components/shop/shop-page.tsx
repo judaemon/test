@@ -18,6 +18,7 @@ import { FacetFilter } from "~/components/ui/facet-filter";
 import { categoryNoun, sizesForType } from "~/lib/arrangements";
 import { CONTACT, TAGLINE } from "~/lib/contact";
 import { CUSTOM_BANNER_IMAGE, CUSTOM_PRODUCT_ID } from "~/lib/custom-bouquet";
+import { dateTimeLabel } from "~/lib/events";
 import { startingPrice as bouquetPrice } from "~/lib/product";
 import {
 	bouquetFlowers,
@@ -36,6 +37,7 @@ import {
 	useCustomSettings,
 	useEventName,
 	useShopMode,
+	useShopOrdering,
 	useSizes,
 } from "~/lib/use-catalog";
 import { cn, SEARCH_DEBOUNCE_MS } from "~/lib/utils";
@@ -58,6 +60,7 @@ export function ShopPage() {
 	const shopMode = useShopMode();
 	const viewOnly = () => shopMode() === "view";
 	const eventName = useEventName();
+	const ordering = useShopOrdering();
 	const allProducts = useCatalog();
 	const sizes = useSizes();
 	const search = useSearch({ strict: false }) as () => ShopFilters;
@@ -241,10 +244,29 @@ export function ShopPage() {
 					<Show
 						when={!viewOnly()}
 						fallback={
-							<p class="mt-10 max-w-md text-base text-pretty text-petal-900/70 sm:mt-14 sm:text-lg">
-								Have a look at what we make. To order, message us and we’ll get
-								it ready for you.
-							</p>
+							<Show
+								when={ordering()?.phase === "soon" && eventName()}
+								fallback={
+									<p class="mt-10 max-w-md text-base text-pretty text-petal-900/70 sm:mt-14 sm:text-lg">
+										<Show when={ordering()?.phase === "over" && eventName()}>
+											{(name) => <>Online ordering for {name()} has closed. </>}
+										</Show>
+										Have a look at what we make. To order, message us and we’ll
+										get it ready for you.
+									</p>
+								}
+							>
+								{(name) => (
+									<>
+										<p class="mt-10 text-sm font-medium uppercase tracking-[0.3em] text-petal-900/60 sm:mt-14 sm:text-base">
+											Orders open {dateTimeLabel(ordering()?.opensAt ?? "")}
+										</p>
+										<p class="mt-3 font-display type-soft text-5xl font-semibold uppercase leading-[0.95] tracking-tight text-balance sm:text-7xl lg:text-8xl">
+											{name()}
+										</p>
+									</>
+								)}
+							</Show>
 						}
 					>
 						<Show when={eventName()}>

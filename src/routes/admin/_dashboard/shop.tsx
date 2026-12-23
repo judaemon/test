@@ -12,6 +12,7 @@ import {
 	toastError,
 	toastSuccess,
 } from "~/components/admin/ui";
+import { dateTimeLabel } from "~/lib/events";
 import { can } from "~/lib/permissions";
 import type { ShopMode } from "~/lib/shop-status";
 import { cn } from "~/lib/utils";
@@ -30,7 +31,7 @@ const MODES: { mode: ShopMode; title: string; text: string }[] = [
 	{
 		mode: "open",
 		title: "Taking orders",
-		text: "While an event is current and has room: customers fill their bag, build bouquets and check out.",
+		text: "While the current event’s ordering is open and it has room: customers fill their bag, build bouquets and check out.",
 	},
 	{
 		mode: "closed",
@@ -40,7 +41,7 @@ const MODES: { mode: ShopMode; title: string; text: string }[] = [
 	{
 		mode: "view",
 		title: "View only",
-		text: "When no event is current: the home page shows your bouquets to look at, with ways to message you. No bag, builder or checkout.",
+		text: "When no event is current, or before its ordering opens and once it closes: the home page shows your bouquets to look at, with ways to message you. No bag, builder or checkout.",
 	},
 ];
 
@@ -55,15 +56,23 @@ function ShopPage() {
 	const mode = () => loaded().status.mode;
 	const event = () => loaded().event;
 
-	/** Why it's in this mode, in a sentence. */
+	/** Why it's in this mode, in a sentence or two. */
 	const reason = () => {
 		const current = event();
+		const ordering = loaded().status.ordering;
 		if (!current) return "No event is current.";
+		if (ordering?.phase === "soon")
+			return `${current.name} is current. Ordering opens ${dateTimeLabel(ordering.opensAt)}.`;
+		if (ordering?.phase === "over")
+			return `${current.name} is current, but its ordering closed ${dateTimeLabel(ordering.closesAt)}.`;
+		const closes = ordering
+			? ` Ordering closes ${dateTimeLabel(ordering.closesAt)}.`
+			: "";
 		if (current.maxOrders === null)
-			return `${current.name} is current, with no most orders set.`;
+			return `${current.name} is current, with no most orders set.${closes}`;
 		const left = current.maxOrders - current.orders;
 		return left > 0
-			? `${current.name} is current: ${current.orders} of ${current.maxOrders} orders, ${left} to go.`
+			? `${current.name} is current: ${current.orders} of ${current.maxOrders} orders, ${left} to go.${closes}`
 			: `${current.name} is current and full: ${current.orders} orders, with ${current.maxOrders} the most.`;
 	};
 

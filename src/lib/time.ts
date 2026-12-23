@@ -26,6 +26,13 @@ export function shopNow(now = new Date()): ShopClock {
 	};
 }
 
+/** Now on the shop's clock, `YYYY-MM-DDTHH:MM`, as events' ordering times are. */
+export function shopStamp(now = new Date()) {
+	const { date, minutes } = shopNow(now);
+	const pad = (n: number) => String(n).padStart(2, "0");
+	return `${date}T${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+}
+
 /** When a shop-local day starts, as a UTC ISO time. Manila has no DST. */
 export function shopDayStartIso(isoDate: string) {
 	return new Date(`${isoDate}T00:00:00+08:00`).toISOString();

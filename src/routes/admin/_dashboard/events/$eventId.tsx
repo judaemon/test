@@ -30,6 +30,7 @@ import { formatDeliveryDate } from "~/lib/checkout";
 import { editorCrumbs, field } from "~/lib/crumbs";
 import { isCalendarDate, tidyDates } from "~/lib/delivery-dates";
 import {
+	dateTimeLabel,
 	EVENT_DELIVERY_DATES_MAX,
 	EVENT_MAX_ORDERS_LIMIT,
 	EVENT_STATUS_KEYS,
@@ -37,6 +38,8 @@ import {
 	type EventStatus,
 } from "~/lib/events";
 import { can } from "~/lib/permissions";
+import { orderingPhase } from "~/lib/shop-status";
+import { shopStamp } from "~/lib/time";
 import { cn } from "~/lib/utils";
 import {
 	deleteEventFn,
@@ -105,6 +108,22 @@ function EventEditor() {
 	const [confirming, setConfirming] = createSignal<
 		"takeover" | "open" | "close" | null
 	>(null);
+	/** When the shop will take orders for this event, as the form has it. */
+	const takesOrdersWhen = () => {
+		const opens = draft.ordersOpenAt;
+		const closes = draft.ordersCloseAt;
+		if (!opens || !closes)
+			return `From now on the shop takes orders for ${shownName()}.`;
+		const phase = orderingPhase(
+			{ ordersOpenAt: opens, ordersCloseAt: closes },
+			shopStamp(),
+		);
+		if (phase === "soon")
+			return `The shop takes orders for ${shownName()} from ${dateTimeLabel(opens)} to ${dateTimeLabel(closes)}, and is view only until then.`;
+		if (phase === "over")
+			return `Its ordering closed ${dateTimeLabel(closes)}, so the shop stays view only. Set a later close time to take orders.`;
+		return `From now on the shop takes orders for ${shownName()}, until ${dateTimeLabel(closes)}.`;
+	};
 	const [adding, setAdding] = createSignal("");
 	const [saving, setSaving] = createSignal(false);
 
@@ -229,7 +248,7 @@ function EventEditor() {
 
 					<SettingsSection
 						title="Ordering"
-						description="When online ordering runs for this event, on the shop’s clock (Manila time)."
+						description="While this event is current, the shop opens for orders at the first time and stops at the second, by itself, on the shop’s clock (Manila time)."
 					>
 						<SettingsRow label="Opens" for="event-open">
 							<input
@@ -244,7 +263,7 @@ function EventEditor() {
 						<SettingsRow
 							label="Closes"
 							for="event-close"
-							description="The last moment people can order."
+							description="Orders stop at this time."
 						>
 							<input
 								id="event-close"
@@ -506,8 +525,7 @@ function EventEditor() {
 						</Show>
 						<Show when={confirming() !== "close"}>
 							<p>
-								From now on the shop takes orders for {shownName()}.{" "}
-								{numbering()}
+								{takesOrdersWhen()} {numbering()}
 								{ordersTotal() > 0
 									? "."
 									: ", and the orders, reports and cards pages start empty for it."}

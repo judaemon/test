@@ -1,6 +1,7 @@
 import { CIVILIAN } from "~/lib/cadets";
 import {
 	DEFAULT_SHOP_STATUS,
+	orderingPhase,
 	SHOP_MODES,
 	type ShopMode,
 	type ShopStatus,
@@ -8,6 +9,7 @@ import {
 	WISH_DATES,
 	type WishDetails,
 } from "~/lib/shop-status";
+import { shopStamp } from "~/lib/time";
 import { getDb, nowIso } from "./db";
 import { currentEvent, eventOrderCount } from "./events-repo";
 
@@ -15,15 +17,25 @@ const KEY = "shop_status";
 
 /**
  * How the shop runs now, which follows the events (see `shopModeForEvent`),
- * with the fully booked message as saved and the current event's days.
+ * with the fully booked message as saved and the current event's days and
+ * ordering times. Worked out on each request, so the shop opens and closes
+ * on time by itself.
  */
 export function getShopStatus(): ShopStatus {
 	const saved = getSavedShopStatus();
 	const event = currentEvent();
+	const now = shopStamp();
 	return {
 		...saved,
-		mode: shopModeForEvent(event, event ? eventOrderCount(event.id) : 0),
+		mode: shopModeForEvent(event, event ? eventOrderCount(event.id) : 0, now),
 		days: event?.deliveryDates.length ? event.deliveryDates : [...WISH_DATES],
+		ordering: event
+			? {
+					opensAt: event.ordersOpenAt,
+					closesAt: event.ordersCloseAt,
+					phase: orderingPhase(event, now),
+				}
+			: undefined,
 	};
 }
 

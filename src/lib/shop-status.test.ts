@@ -5,6 +5,7 @@ import {
 	cleanWishName,
 	isOrderingPath,
 	isShoppingPath,
+	orderingPhase,
 	shopModeForEvent,
 } from "./shop-status";
 
@@ -110,16 +111,43 @@ describe("checkWish", () => {
 });
 
 describe("shopModeForEvent", () => {
+	const NOW = "2027-02-20T12:00";
+	const event = (maxOrders: number | null) => ({
+		maxOrders,
+		ordersOpenAt: "2027-02-01T09:00",
+		ordersCloseAt: "2027-02-27T17:00",
+	});
 	test("no current event: view only", () => {
-		expect(shopModeForEvent(null, 0)).toBe("view");
+		expect(shopModeForEvent(null, 0, NOW)).toBe("view");
 	});
 	test("a current event takes orders, with or without a most", () => {
-		expect(shopModeForEvent({ maxOrders: null }, 5000)).toBe("open");
-		expect(shopModeForEvent({ maxOrders: 300 }, 299)).toBe("open");
+		expect(shopModeForEvent(event(null), 5000, NOW)).toBe("open");
+		expect(shopModeForEvent(event(300), 299, NOW)).toBe("open");
 	});
 	test("at its most orders, it's fully booked", () => {
-		expect(shopModeForEvent({ maxOrders: 300 }, 300)).toBe("closed");
-		expect(shopModeForEvent({ maxOrders: 300 }, 301)).toBe("closed");
+		expect(shopModeForEvent(event(300), 300, NOW)).toBe("closed");
+		expect(shopModeForEvent(event(300), 301, NOW)).toBe("closed");
+	});
+	test("it opens at its opening time, not a minute before", () => {
+		expect(shopModeForEvent(event(null), 0, "2027-02-01T08:59")).toBe("view");
+		expect(shopModeForEvent(event(null), 0, "2027-02-01T09:00")).toBe("open");
+	});
+	test("it stops at its closing time, full or not", () => {
+		expect(shopModeForEvent(event(null), 0, "2027-02-27T16:59")).toBe("open");
+		expect(shopModeForEvent(event(null), 0, "2027-02-27T17:00")).toBe("view");
+		expect(shopModeForEvent(event(300), 300, "2027-03-01T00:00")).toBe("view");
+	});
+});
+
+describe("orderingPhase", () => {
+	const event = {
+		ordersOpenAt: "2027-02-01T09:00",
+		ordersCloseAt: "2027-02-27T17:00",
+	};
+	test("soon, open, then over", () => {
+		expect(orderingPhase(event, "2027-01-31T23:59")).toBe("soon");
+		expect(orderingPhase(event, "2027-02-01T09:00")).toBe("open");
+		expect(orderingPhase(event, "2027-02-27T17:00")).toBe("over");
 	});
 });
 

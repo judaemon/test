@@ -102,6 +102,14 @@ export function useShopMode() {
 }
 
 /** The name of the event marked current in Admin → Events, if any (from the root route). */
+/** The current event's ordering times and where they are, if one is current. */
+export function useShopOrdering() {
+	return useLoaderData({
+		from: "__root__",
+		select: (data) => data.shop.ordering,
+	});
+}
+
 export function useEventName() {
 	return useLoaderData({
 		from: "__root__",
