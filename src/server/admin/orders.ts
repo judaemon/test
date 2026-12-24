@@ -133,7 +133,7 @@ export const listOrdersToPrint = createServerFn({ method: "GET" })
 		};
 	})
 	.handler(async ({ data }) => {
-		const user = await requirePermission("orders.view");
+		const user = await requirePermission("orders.printer");
 		const latest = latestOrderNumber();
 		const mine = (orders: Order[]) =>
 			orders.filter((order) => seesOrderOf(user, order.details.company));

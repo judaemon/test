@@ -14,7 +14,13 @@ const GROUPS = [
 			"orders.view": {
 				label: "See orders",
 				description:
-					"The orders table, each order with its history and notes, and the order printer.",
+					"The orders table, and each order with its history and notes.",
+			},
+			"orders.printer": {
+				label: "Use the order printer",
+				description:
+					"Print each new order on the receipt printer as it comes in.",
+				needs: ["orders.view"],
 			},
 			"orders.create": {
 				label: "Take orders",

@@ -70,7 +70,7 @@ export const Route = createFileRoute("/admin/printer")({
 				to: "/admin/login",
 				search: { redirect: location.href },
 			});
-		if (!can(user, "orders.view")) throw redirect({ to: "/admin" });
+		if (!can(user, "orders.printer")) throw redirect({ to: "/admin" });
 	},
 	head: () => ({
 		meta: [

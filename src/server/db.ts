@@ -1029,6 +1029,14 @@ const MIGRATIONS: (string | ((db: Database) => void))[] = [
 	UPDATE events SET admin_start_at = orders_open_at,
 		admin_end_at = strftime('%Y-%m-%dT%H:%M', orders_close_at, '+5 days');
 	`,
+	// The order printer gets its own permission. Roles that see every
+	// company's orders keep it; company-limited ones (a company's cash
+	// collector) don't.
+	`
+	UPDATE roles SET permissions = json_insert(permissions, '$[#]', 'orders.printer')
+	 WHERE is_owner = 0 AND companies = '[]'
+	   AND EXISTS (SELECT 1 FROM json_each(roles.permissions) WHERE value = 'orders.view');
+	`,
 ];
 
 declare global {

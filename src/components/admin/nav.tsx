@@ -34,7 +34,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
 				to: "/admin/printer",
 				label: "Order printer",
 				icon: AdminIcons.printer,
-				permission: "orders.view",
+				permission: "orders.printer",
 			},
 		],
 	},
