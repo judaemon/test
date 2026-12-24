@@ -20,14 +20,23 @@ import {
 	deleteShopWish,
 	getShopStatus,
 	listShopWishes,
+	setFullyBooked,
 } from "./shop-status-repo";
 import { asRecord, InputError, text } from "./validate";
+import { viewedEvent } from "./viewed-event";
 
-/** Admin → Interested buyers: the names left on the fully booked page. */
+/**
+ * Admin → Interested buyers: the names left on the fully booked page for the
+ * event in view (none chosen: nothing, as the page asks which event first).
+ */
 export const listShopWishesFn = createServerFn({ method: "GET" }).handler(
 	async () => {
 		await requirePermission("interested.view");
-		return listShopWishes();
+		const viewed = viewedEvent();
+		if (!viewed.chosen) return [];
+		return listShopWishes().filter((wish) =>
+			viewed.id === null ? !wish.eventId : wish.eventId === viewed.id,
+		);
 	},
 );
 
@@ -132,6 +141,14 @@ export const saveLandingFn = createServerFn({ method: "POST" })
 				changes,
 			);
 		return after;
+	});
+
+/** Admin → Shop: turns fully booked on or off by hand, anytime. */
+export const setFullyBookedFn = createServerFn({ method: "POST" })
+	.validator((input: unknown) => ({ on: asRecord(input).on === true }))
+	.handler(async ({ data }) => {
+		await requirePermission("shop.manage");
+		return setFullyBooked(data.on);
 	});
 
 export type WishResult =

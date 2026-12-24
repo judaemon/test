@@ -51,6 +51,8 @@ const event = (name: string, status: "upcoming" | "current" | "done") => ({
 	name,
 	ordersOpenAt: "2026-11-01T09:00",
 	ordersCloseAt: "2026-11-10T23:59",
+	adminStartAt: "2026-11-01T09:00",
+	adminEndAt: "2026-11-15T23:59",
 	deliveryDates: ["2026-11-14"],
 	status,
 	notes: "",

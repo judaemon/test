@@ -12,7 +12,12 @@ import {
 } from "~/lib/shop-status";
 import { shopStamp } from "~/lib/time";
 import { getDb, nowIso } from "./db";
-import { currentEvent, eventOrderCount, getEventLanding } from "./events-repo";
+import {
+	currentEvent,
+	eventOrderCount,
+	getEventLanding,
+	shopEvent,
+} from "./events-repo";
 
 const KEY = "shop_status";
 
@@ -24,13 +29,14 @@ const KEY = "shop_status";
  */
 export function getShopStatus(): ShopStatus {
 	const saved = getSavedShopStatus();
-	const event = currentEvent();
+	const current = currentEvent();
 	const now = shopStamp();
-	const mode = shopModeForEvent(
-		event,
-		event ? eventOrderCount(event.id) : 0,
-		now,
-	);
+	// Fully booked by hand: the landing page shows whatever the event, with
+	// the words of the event the shop pages are about (see `shopEvent`).
+	const mode = saved.fullyBooked
+		? "closed"
+		: shopModeForEvent(current, current ? eventOrderCount(current.id) : 0, now);
+	const event = current ?? (saved.fullyBooked ? shopEvent() : null);
 	if (!event) return { ...saved, mode, days: [...WISH_DATES] };
 	const { heading, message, days, ...form } = getEventLanding(event.id);
 	const offered = landingDays({ days }, event.deliveryDates);
@@ -42,11 +48,13 @@ export function getShopStatus(): ShopStatus {
 		eventName: event.name,
 		mode,
 		days: offered.length ? offered : [...WISH_DATES],
-		ordering: {
-			opensAt: event.ordersOpenAt,
-			closesAt: event.ordersCloseAt,
-			phase: orderingPhase(event, now),
-		},
+		ordering: current
+			? {
+					opensAt: current.ordersOpenAt,
+					closesAt: current.ordersCloseAt,
+					phase: orderingPhase(current, now),
+				}
+			: undefined,
 	};
 }
 
@@ -70,6 +78,7 @@ export function getSavedShopStatus(): ShopStatus {
 			: "open";
 	return {
 		mode,
+		fullyBooked: saved.fullyBooked === true,
 		heading:
 			typeof saved.heading === "string" && saved.heading
 				? saved.heading
@@ -91,6 +100,7 @@ export function saveShopStatus(status: ShopStatus) {
 			key: KEY,
 			value: JSON.stringify({
 				mode: status.mode,
+				fullyBooked: status.fullyBooked === true,
 				heading: status.heading,
 				message: status.message,
 			}),
@@ -171,4 +181,9 @@ export function addShopWish(wish: WishDetails) {
 
 export function deleteShopWish(id: string) {
 	getDb().query("DELETE FROM shop_wishes WHERE id = $id").run({ id });
+}
+
+/** Turns fully booked by hand on or off (Admin → Shop). */
+export function setFullyBooked(on: boolean) {
+	return saveShopStatus({ ...getSavedShopStatus(), fullyBooked: on });
 }

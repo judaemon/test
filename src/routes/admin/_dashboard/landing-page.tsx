@@ -513,7 +513,6 @@ function LandingPageEditor() {
 						{/* The names left on this page have their own table. */}
 						<Link
 							to="/admin/interested"
-							search={{ event: event()?.id }}
 							class="group flex items-center gap-4 rounded-2xl border border-petal-100 bg-white px-5 py-4 transition-colors outline-none hover:border-petal-200 hover:bg-petal-50/60 focus-visible:ring-2 focus-visible:ring-petal-500"
 						>
 							<span class="min-w-0 flex-1">

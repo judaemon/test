@@ -287,7 +287,8 @@ function InterestedPage() {
 
 	const [rowSelection, setRowSelection] = createSignal<RowSelectionState>({});
 	const [columnVisibility, setColumnVisibility] =
-		createSignal<ColumnVisibilityState>({});
+		// One event's names at a time (the picker's), so its column can hide.
+		createSignal<ColumnVisibilityState>({ event: false });
 
 	const table = createTable({
 		features: adminTableFeatures,
@@ -350,7 +351,7 @@ function InterestedPage() {
 				(skip === "event" || fitsEvent(wish, eventsChosen())) &&
 				fits(wish),
 		).length;
-	// The days and events the names were actually left for.
+	// The days the names were actually left for.
 	const dayOptions = () => {
 		const days = [...new Set(wishes().map((wish) => wish.date))]
 			.filter(Boolean)
@@ -372,35 +373,13 @@ function InterestedPage() {
 				: []),
 		];
 	};
-	const eventOptions = () => {
-		const events = new Map<string, string>();
-		for (const wish of wishes())
-			if (wish.eventId)
-				events.set(wish.eventId, wish.eventName || "Deleted event");
-		return [
-			...[...events].map(([key, label]) => ({
-				key,
-				label,
-				count: countWhere((wish) => wish.eventId === key, "event"),
-			})),
-			...(wishes().some((wish) => !wish.eventId)
-				? [
-						{
-							key: NO_DAY,
-							label: "No event",
-							count: countWhere((wish) => !wish.eventId, "event"),
-						},
-					]
-				: []),
-		];
-	};
 	const filtered = () => !!(search().q || search().day || search().event);
 
 	return (
 		<div class="mx-auto flex h-[calc(100dvh-6.5rem)] min-h-[32rem] max-w-6xl flex-col lg:h-[calc(100dvh-8rem)]">
 			<PageHeader
 				title="Interested buyers"
-				description="People who left their name on the fully booked page to buy a bouquet at the event. These aren’t orders."
+				description="People who left their name on the fully booked page to buy a bouquet at the event in view (pick another at the top). These aren’t orders."
 				actions={
 					<>
 						<Link to="/admin/landing-page" class={adminButton.secondary}>
@@ -431,12 +410,6 @@ function InterestedPage() {
 					placeholder="Search name, company, serial…"
 					value={search().q ?? ""}
 					onChange={(q) => setSearch({ q })}
-				/>
-				<FacetFilter
-					label="Event"
-					options={eventOptions()}
-					selected={eventsChosen()}
-					onChange={(chosen) => setSearch({ event: joinList(chosen) })}
 				/>
 				<FacetFilter
 					label="Day"

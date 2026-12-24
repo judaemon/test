@@ -15,6 +15,11 @@ export type ShopMode = (typeof SHOP_MODES)[number];
 
 export interface ShopStatus {
 	mode: ShopMode;
+	/**
+	 * The owner turned on fully booked by hand (Admin → Shop): shopping pages
+	 * show the landing page whatever the event, until it's turned off.
+	 */
+	fullyBooked?: boolean;
 	heading: string;
 	message: string;
 	/** The days the fully booked form offers: the current event's. */

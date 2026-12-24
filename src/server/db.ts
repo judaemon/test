@@ -19,6 +19,7 @@ import {
 	STYLE_WRAPPERS_SQL,
 	wrapperIdForName,
 } from "./bouquet-tables";
+import { syncEventStatuses } from "./event-status-sync";
 import { eventLanding } from "./migrations/event-landing";
 import { eventOrderNumbers } from "./migrations/event-order-numbers";
 import { ordersToEvent } from "./migrations/orders-to-event";
@@ -1019,6 +1020,15 @@ const MIGRATIONS: (string | ((db: Database) => void))[] = [
 	// A role can be kept to some companies' orders (e.g. Alfa's S4 sees only
 	// Alfa orders): a JSON list of company names, empty for every company.
 	`ALTER TABLE roles ADD COLUMN companies TEXT NOT NULL DEFAULT '[]';`,
+	// Events run in the admin from an admin start to an admin end, and their
+	// status follows those: by default from when ordering opens to 5 days
+	// after it closes, so staff can fulfill orders after customers stop.
+	`
+	ALTER TABLE events ADD COLUMN admin_start_at TEXT NOT NULL DEFAULT '';
+	ALTER TABLE events ADD COLUMN admin_end_at TEXT NOT NULL DEFAULT '';
+	UPDATE events SET admin_start_at = orders_open_at,
+		admin_end_at = strftime('%Y-%m-%dT%H:%M', orders_close_at, '+5 days');
+	`,
 ];
 
 declare global {
@@ -1029,11 +1039,34 @@ declare global {
 /** Whether this copy of the module has checked the database is up to date. */
 let migrated = false;
 
+/** When events' statuses were last brought in line with the clock. */
+let statusesCheckedAt = 0;
+
+/**
+ * Events' statuses follow their admin start and end (see `statusesAt`).
+ * Checked every few seconds on the way to the database, so every page and
+ * query sees the right current event without anyone marking it. Unit tests
+ * set statuses by hand, so they're left alone there.
+ */
+function keepStatusesOnTime(db: Database) {
+	if (process.env.NODE_ENV === "test") return;
+	const now = Date.now();
+	if (now - statusesCheckedAt < 10_000) return;
+	statusesCheckedAt = now;
+	syncEventStatuses(db);
+}
+
+/** Checks events' statuses on the next `getDb()`, e.g. after saving one. */
+export function recheckEventStatuses() {
+	statusesCheckedAt = 0;
+}
+
 export function getDb(): Database {
 	if (globalThis.__oraiaDb) {
 		// HMR keeps the connection, but this file may have brought a new migration.
 		if (!migrated) migrate(globalThis.__oraiaDb);
 		migrated = true;
+		keepStatusesOnTime(globalThis.__oraiaDb);
 		return globalThis.__oraiaDb;
 	}
 	mkdirSync(dirname(DB_PATH), { recursive: true });
@@ -1047,6 +1080,7 @@ export function getDb(): Database {
 	// Starter bouquets are added without links.
 	assignMissingSlugs(db);
 	globalThis.__oraiaDb = db;
+	keepStatusesOnTime(db);
 	return db;
 }
 

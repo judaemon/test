@@ -1,9 +1,4 @@
-import {
-	createFileRoute,
-	Link,
-	notFound,
-	useLoaderData,
-} from "@tanstack/solid-router";
+import { createFileRoute, Link, notFound } from "@tanstack/solid-router";
 import { createSignal, For, Show } from "solid-js";
 import { createStore } from "solid-js/store";
 import { needsFor, ViewOnlyNote } from "~/components/admin/access";
@@ -20,25 +15,18 @@ import {
 	toastError,
 	toastSuccess,
 } from "~/components/admin/ui";
-import {
-	AlertDialog,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogTitle,
-} from "~/components/ui/alert-dialog";
 import { formatDeliveryDate } from "~/lib/checkout";
 import { editorCrumbs, field } from "~/lib/crumbs";
 import { isCalendarDate, tidyDates } from "~/lib/delivery-dates";
 import {
-	dateTimeLabel,
+	ADMIN_DAYS_AFTER_CLOSE,
+	defaultAdminWindow,
 	EVENT_DELIVERY_DATES_MAX,
 	EVENT_MAX_ORDERS_LIMIT,
-	EVENT_STATUS_KEYS,
 	EVENT_STATUSES,
-	type EventStatus,
+	statusesAt,
 } from "~/lib/events";
 import { can } from "~/lib/permissions";
-import { orderingPhase } from "~/lib/shop-status";
 import { shopStamp } from "~/lib/time";
 import { cn } from "~/lib/utils";
 import {
@@ -84,8 +72,9 @@ function EventEditor() {
 		name: loaded()?.name ?? "",
 		ordersOpenAt: loaded()?.ordersOpenAt ?? "",
 		ordersCloseAt: loaded()?.ordersCloseAt ?? "",
+		adminStartAt: loaded()?.adminStartAt ?? "",
+		adminEndAt: loaded()?.adminEndAt ?? "",
 		deliveryDates: loaded()?.deliveryDates ?? ([] as string[]),
-		status: (loaded()?.status ?? "upcoming") as EventStatus,
 		notes: loaded()?.notes ?? "",
 		maxOrders:
 			loaded()?.maxOrders === null || loaded()?.maxOrders === undefined
@@ -94,36 +83,41 @@ function EventEditor() {
 	});
 	const orders = () => loaded()?.orders ?? 0;
 	const ordersTotal = () => loaded()?.ordersTotal ?? 0;
-	// The event that's current now, if it isn't this one.
-	const picker = useLoaderData({ from: "/admin/_dashboard" });
-	const otherCurrent = () => {
-		const id = picker().currentId;
-		if (!id || id === params().eventId) return undefined;
-		return picker().events.find((e) => e.id === id);
-	};
 	/**
-	 * Asks before a save turns the shop on or off: taking over from the
-	 * current event, opening the shop when none is current, or closing it.
+	 * Sets when ordering opens or closes. Admin times still at their
+	 * defaults (or empty) move with it; ones the owner changed stay.
 	 */
-	const [confirming, setConfirming] = createSignal<
-		"takeover" | "open" | "close" | null
-	>(null);
-	/** When the shop will take orders for this event, as the form has it. */
-	const takesOrdersWhen = () => {
-		const opens = draft.ordersOpenAt;
-		const closes = draft.ordersCloseAt;
-		if (!opens || !closes)
-			return `From now on the shop takes orders for ${shownName()}.`;
-		const phase = orderingPhase(
-			{ ordersOpenAt: opens, ordersCloseAt: closes },
-			shopStamp(),
-		);
-		if (phase === "soon")
-			return `The shop takes orders for ${shownName()} from ${dateTimeLabel(opens)} to ${dateTimeLabel(closes)}, and is view only until then.`;
-		if (phase === "over")
-			return `Its ordering closed ${dateTimeLabel(closes)}, so the shop stays view only. Set a later close time to take orders.`;
-		return `From now on the shop takes orders for ${shownName()}, until ${dateTimeLabel(closes)}.`;
+	const setOrdering = (
+		key: "ordersOpenAt" | "ordersCloseAt",
+		value: string,
+	) => {
+		const was = defaultAdminWindow(draft.ordersOpenAt, draft.ordersCloseAt);
+		const follows = {
+			adminStartAt:
+				!draft.adminStartAt || draft.adminStartAt === was.adminStartAt,
+			adminEndAt: !draft.adminEndAt || draft.adminEndAt === was.adminEndAt,
+		};
+		setDraft(key, value);
+		const next = defaultAdminWindow(draft.ordersOpenAt, draft.ordersCloseAt);
+		if (follows.adminStartAt) setDraft("adminStartAt", next.adminStartAt);
+		if (follows.adminEndAt) setDraft("adminEndAt", next.adminEndAt);
 	};
+	/** Its status right now, as the form has its admin times. */
+	const statusNow = () =>
+		draft.adminStartAt && draft.adminEndAt
+			? statusesAt(
+					[
+						{
+							id: "this",
+							ordersOpenAt: draft.ordersOpenAt,
+							ordersCloseAt: draft.ordersCloseAt,
+							adminStartAt: draft.adminStartAt,
+							adminEndAt: draft.adminEndAt,
+						},
+					],
+					shopStamp(),
+				).this
+			: null;
 	const [adding, setAdding] = createSignal("");
 	const [saving, setSaving] = createSignal(false);
 
@@ -140,11 +134,6 @@ function EventEditor() {
 		setAdding("");
 	};
 
-	const becomesCurrent = () =>
-		draft.status === "current" && loaded()?.status !== "current";
-	const stopsBeingCurrent = () =>
-		loaded()?.status === "current" && draft.status !== "current";
-	const shownName = () => draft.name.trim() || "this event";
 	/** How its orders are numbered once it's current: afresh, or carrying on. */
 	const numbering = () =>
 		ordersTotal() > 0
@@ -153,44 +142,39 @@ function EventEditor() {
 
 	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
-		// Turning the shop on or off, or taking it over, asks first.
-		if (draft.status === "current" && otherCurrent())
-			return setConfirming("takeover");
-		if (becomesCurrent()) return setConfirming("open");
-		if (stopsBeingCurrent()) return setConfirming("close");
-		await submit(false);
+		await submit();
 	};
 
-	const submit = async (finishCurrent: boolean) => {
+	const submit = async () => {
 		setSaving(true);
 		try {
 			const saved = await saveEventFn({
 				data: {
 					id: isNew() ? "" : params().eventId,
-					finishCurrent,
 					event: {
 						name: draft.name,
 						ordersOpenAt: draft.ordersOpenAt,
 						ordersCloseAt: draft.ordersCloseAt,
+						adminStartAt: draft.adminStartAt,
+						adminEndAt: draft.adminEndAt,
 						deliveryDates: draft.deliveryDates,
-						status: draft.status,
 						notes: draft.notes,
 						maxOrders: draft.maxOrders.trim() || null,
 					},
 				},
 			});
 			if (!saved) throw new Error("Couldn’t save the event.");
-			setConfirming(null);
-			// A new current event: look at it, fresh, rather than the last one.
-			const switched = becomesCurrent();
+			// Newly current: look at it, fresh, rather than the last one.
+			const switched =
+				saved.status === "current" && loaded()?.status !== "current";
 			if (switched) await viewEventFn({ data: { id: saved.id } });
 			toastSuccess(
 				switched
 					? `${saved.name} is the current event. ${numbering()}.`
-					: stopsBeingCurrent()
-						? `${saved.name} is ${EVENT_STATUSES[saved.status].label.toLowerCase()}. The shop is view only until another event is current.`
+					: saved.status !== (loaded()?.status ?? "upcoming")
+						? `Saved. ${saved.name} is ${EVENT_STATUSES[saved.status].label.toLowerCase()} now.`
 						: isNew()
-							? "Event added."
+							? `Event added. It’s ${EVENT_STATUSES[saved.status].label.toLowerCase()}.`
 							: "Changes saved.",
 			);
 			await refresh();
@@ -248,14 +232,16 @@ function EventEditor() {
 
 					<SettingsSection
 						title="Ordering"
-						description="While this event is current, the shop opens for orders at the first time and stops at the second, by itself, on the shop’s clock (Manila time)."
+						description="For customers: the shop opens for orders at the first time and stops at the second, by itself, on the shop’s clock (Manila time)."
 					>
 						<SettingsRow label="Opens" for="event-open">
 							<input
 								id="event-open"
 								type="datetime-local"
 								value={draft.ordersOpenAt}
-								onInput={(e) => setDraft("ordersOpenAt", e.currentTarget.value)}
+								onInput={(e) =>
+									setOrdering("ordersOpenAt", e.currentTarget.value)
+								}
 								required
 								class={adminInput}
 							/>
@@ -272,11 +258,57 @@ function EventEditor() {
 								value={draft.ordersCloseAt}
 								min={draft.ordersOpenAt || undefined}
 								onInput={(e) =>
-									setDraft("ordersCloseAt", e.currentTarget.value)
+									setOrdering("ordersCloseAt", e.currentTarget.value)
 								}
 								required
 								class={adminInput}
 							/>
+						</SettingsRow>
+					</SettingsSection>
+
+					<SettingsSection
+						title="Admin"
+						description={`For staff: the event is current from the first time to the second, so orders can still be fulfilled after customers stop ordering. It starts as ordering opens and ends ${ADMIN_DAYS_AFTER_CLOSE} days after it closes, unless you change them.`}
+					>
+						<SettingsRow
+							label="Admin starts"
+							for="event-admin-start"
+							description="By the time ordering opens."
+						>
+							<input
+								id="event-admin-start"
+								type="datetime-local"
+								value={draft.adminStartAt}
+								max={draft.ordersOpenAt || undefined}
+								onInput={(e) => setDraft("adminStartAt", e.currentTarget.value)}
+								required
+								class={adminInput}
+							/>
+						</SettingsRow>
+						<SettingsRow
+							label="Admin ends"
+							for="event-admin-end"
+							description="Then the event is done."
+						>
+							<input
+								id="event-admin-end"
+								type="datetime-local"
+								value={draft.adminEndAt}
+								min={draft.ordersCloseAt || undefined}
+								onInput={(e) => setDraft("adminEndAt", e.currentTarget.value)}
+								required
+								class={adminInput}
+							/>
+						</SettingsRow>
+						<SettingsRow
+							label="Status"
+							description="Set by the admin times. Only one event is current: if two overlap, the one taking orders is."
+						>
+							<p class="text-sm font-medium" aria-live="polite">
+								{statusNow()
+									? `${EVENT_STATUSES[statusNow() ?? "upcoming"].label} now`
+									: "Set the admin times"}
+							</p>
 						</SettingsRow>
 					</SettingsSection>
 
@@ -387,42 +419,6 @@ function EventEditor() {
 						</div>
 					</SettingsSection>
 
-					<SettingsSection
-						title="Status"
-						description="Where the event is. Only one event can be current, and it runs the shop: with none current, the shop is view only."
-					>
-						<fieldset>
-							<legend class="sr-only">Status</legend>
-							<For each={EVENT_STATUS_KEYS}>
-								{(status) => (
-									<label
-										class={cn(
-											"flex cursor-pointer items-start gap-3 border-t border-petal-100 px-5 py-4 first-of-type:border-t-0 transition-colors hover:bg-petal-50/60",
-											draft.status === status && "bg-petal-50/70",
-										)}
-									>
-										<input
-											type="radio"
-											name="status"
-											value={status}
-											checked={draft.status === status}
-											onChange={() => setDraft("status", status)}
-											class="mt-0.5 size-4 shrink-0 accent-petal-700"
-										/>
-										<span class="min-w-0">
-											<span class="block text-sm font-medium">
-												{EVENT_STATUSES[status].label}
-											</span>
-											<span class="block text-sm text-petal-900/60">
-												{EVENT_STATUSES[status].text}
-											</span>
-										</span>
-									</label>
-								)}
-							</For>
-						</fieldset>
-					</SettingsSection>
-
 					<SettingsSection title="Notes">
 						<div class="p-5">
 							<label for="event-notes" class="sr-only">
@@ -448,7 +444,7 @@ function EventEditor() {
 								<p class="mr-auto max-w-xs text-xs text-petal-900/70">
 									{loaded()?.status === "done"
 										? "It has orders, so it stays to keep them together."
-										: "It has orders, so it stays. Mark it done when it’s over."}
+										: "It has orders, so it stays. It turns done after its admin end."}
 								</p>
 							</Show>
 							<Show when={!isNew() && ordersTotal() === 0}>
@@ -489,74 +485,6 @@ function EventEditor() {
 					</div>
 				</Show>
 			</fieldset>
-			<AlertDialog
-				open={confirming() !== null}
-				onOpenChange={(open) => !open && setConfirming(null)}
-			>
-				<AlertDialogContent class="max-w-md rounded-2xl bg-white text-petal-900">
-					<AlertDialogTitle class="font-display type-soft text-xl">
-						{confirming() === "close"
-							? `Stop taking orders for ${shownName()}?`
-							: confirming() === "open"
-								? `Open the shop for ${shownName()}?`
-								: `Make ${shownName()} the current event?`}
-					</AlertDialogTitle>
-					<AlertDialogDescription class="grid gap-2 text-sm text-petal-900/75">
-						<Show when={confirming() === "takeover"}>
-							<p>
-								{otherCurrent()?.name} is the current event now. It will be
-								marked done, and its{" "}
-								{(otherCurrent()?.orders ?? 0).toLocaleString()}{" "}
-								{otherCurrent()?.orders === 1 ? "order stays" : "orders stay"}{" "}
-								just as they are: pick it at the top of the orders pages to look
-								back on them.
-							</p>
-						</Show>
-						<Show when={confirming() === "close"}>
-							<p>
-								With no current event the shop is view only: cadets can look at
-								the bouquets but can’t order until you make an event current.
-							</p>
-							<p>
-								Its {orders().toLocaleString()}{" "}
-								{orders() === 1 ? "order stays" : "orders stay"} just as{" "}
-								{orders() === 1 ? "it is" : "they are"}.
-							</p>
-						</Show>
-						<Show when={confirming() !== "close"}>
-							<p>
-								{takesOrdersWhen()} {numbering()}
-								{ordersTotal() > 0
-									? "."
-									: ", and the orders, reports and cards pages start empty for it."}
-							</p>
-						</Show>
-					</AlertDialogDescription>
-					<div class="mt-2 flex flex-wrap justify-end gap-2">
-						<button
-							type="button"
-							class={adminButton.secondary}
-							onClick={() => setConfirming(null)}
-						>
-							{confirming() === "close" ? "Keep it current" : "Not yet"}
-						</button>
-						<button
-							type="button"
-							class={adminButton.primary}
-							disabled={saving()}
-							onClick={() => void submit(confirming() === "takeover")}
-						>
-							{saving()
-								? "Saving…"
-								: confirming() === "close"
-									? "Stop orders"
-									: confirming() === "open"
-										? "Open the shop"
-										: "Make it current"}
-						</button>
-					</div>
-				</AlertDialogContent>
-			</AlertDialog>
 		</form>
 	);
 }

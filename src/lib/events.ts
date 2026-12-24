@@ -4,15 +4,15 @@ import { isCalendarDate, shortDeliveryDate } from "./delivery-dates";
 export const EVENT_STATUSES = {
 	upcoming: {
 		label: "Upcoming",
-		text: "Planned. The shop isn’t working on it yet.",
+		text: "Before its admin start. The shop isn’t working on it yet.",
 	},
 	current: {
 		label: "Current",
-		text: "The event the shop is working on now. Only one at a time.",
+		text: "Between its admin start and end: the shop works on it now. Only one at a time.",
 	},
 	done: {
 		label: "Done",
-		text: "Over. Its orders stay to look back on.",
+		text: "Past its admin end. Its orders stay to look back on.",
 	},
 } as const;
 export type EventStatus = keyof typeof EVENT_STATUSES;
@@ -33,6 +33,13 @@ export interface ShopEvent {
 	 */
 	ordersOpenAt: string;
 	ordersCloseAt: string;
+	/**
+	 * The event runs in the admin from this moment to that one (shop time,
+	 * `YYYY-MM-DDTHH:MM`): it's current between them, so staff can still
+	 * fulfill orders after customers stop ordering. Sets its status.
+	 */
+	adminStartAt: string;
+	adminEndAt: string;
 	/** The days bouquets are delivered, earliest first. */
 	deliveryDates: string[];
 	status: EventStatus;
@@ -96,6 +103,68 @@ export function deliveryDays(dates: readonly string[]) {
 			? days[0]
 			: `${days.slice(0, -1).join(", ")} and ${days[days.length - 1]}`;
 	return `${list}, ${year(dates[dates.length - 1])}`;
+}
+
+/** Days the admin keeps an event running after its ordering closes. */
+export const ADMIN_DAYS_AFTER_CLOSE = 5;
+
+/** `YYYY-MM-DDTHH:MM` moved by whole days. */
+export function addDays(dateTime: string, days: number) {
+	const moved = new Date(`${dateTime.slice(0, 16)}:00Z`);
+	moved.setUTCDate(moved.getUTCDate() + days);
+	return moved.toISOString().slice(0, 16);
+}
+
+/** The admin start and end an event gets unless they're set: see `ShopEvent`. */
+export function defaultAdminWindow(
+	ordersOpenAt: string,
+	ordersCloseAt: string,
+) {
+	return {
+		adminStartAt: ordersOpenAt,
+		adminEndAt: isDateTime(ordersCloseAt)
+			? addDays(ordersCloseAt, ADMIN_DAYS_AFTER_CLOSE)
+			: "",
+	};
+}
+
+type Windowed = Pick<
+	ShopEvent,
+	"id" | "adminStartAt" | "adminEndAt" | "ordersOpenAt" | "ordersCloseAt"
+>;
+
+/**
+ * Each event's status at `now` (shop time), from its admin start and end.
+ * Only one can be current: if admin times overlap, the one taking orders
+ * wins, else the one that started last; the others count as done (started
+ * earlier) or upcoming (started later).
+ */
+export function statusesAt(
+	events: readonly Windowed[],
+	now: string,
+): Record<string, EventStatus> {
+	const running = events.filter(
+		(e) => e.adminStartAt <= now && now < e.adminEndAt,
+	);
+	const ordering = (e: Windowed) =>
+		e.ordersOpenAt <= now && now < e.ordersCloseAt;
+	const current = [...running].sort(
+		(a, b) =>
+			Number(ordering(b)) - Number(ordering(a)) ||
+			b.adminStartAt.localeCompare(a.adminStartAt),
+	)[0];
+	const statuses: Record<string, EventStatus> = {};
+	for (const e of events)
+		statuses[e.id] =
+			e.id === current?.id
+				? "current"
+				: now < e.adminStartAt ||
+						(current &&
+							running.includes(e) &&
+							e.adminStartAt > current.adminStartAt)
+					? "upcoming"
+					: "done";
+	return statuses;
 }
 
 /** When the event happens: its first delivery day, else ordering's last day. */

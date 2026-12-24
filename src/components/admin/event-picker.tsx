@@ -32,7 +32,7 @@ type PickerEvent = EventPickerData["events"][number];
 const NO_EVENT = "none";
 
 /**
- * Pages that show one event's orders. Everywhere else (the catalog, staff,
+ * Pages that show one event's orders (or names left for it). Everywhere else (the catalog, staff,
  * settings) is the same whichever event is in view.
  */
 const EVENT_PAGES = [
@@ -42,6 +42,7 @@ const EVENT_PAGES = [
 	"/admin/cards",
 	"/admin/florists",
 	"/admin/logs",
+	"/admin/interested",
 ];
 export const showsOneEvent = (pathname: string) =>
 	EVENT_PAGES.some((page) => pathname.startsWith(page));
@@ -358,8 +359,8 @@ export function EventPicker(props: {
 								</span>
 								<p class="mt-3 font-semibold">No events yet</p>
 								<p class="mt-1 text-sm text-petal-900/65">
-									The shop is view only. Add an event and make it current to
-									start taking orders.
+									The shop is view only. Add an event: it’s current between its
+									admin start and end, and takes orders while ordering is open.
 								</p>
 								<Show when={props.canAdd}>
 									<Link
@@ -560,7 +561,7 @@ export function NoEventNotice(props: {
 		if (event.status === "done")
 			return `You’re looking at ${event.name}, which is done.`;
 		if (event.status === "upcoming")
-			return `${event.name} hasn’t started yet. Its orders show here, numbered from #1, once you make it current.`;
+			return `${event.name} hasn’t started yet. Its orders show here, numbered from #1, once its admin start comes.`;
 		return "";
 	};
 
@@ -586,8 +587,8 @@ export function NoEventNotice(props: {
 						</span>{" "}
 						The shop is view only and isn’t taking orders
 						{noEvents()
-							? ". Add an event and make it current to open it."
-							: " until you make an event current."}{" "}
+							? ". Add an event to open it."
+							: " until an event’s admin start comes."}{" "}
 						{meanwhile()}
 					</p>
 				</div>
@@ -819,7 +820,7 @@ export function ViewedEventNotice(props: { data: EventPickerData }) {
 		if (event.status === "upcoming")
 			return now
 				? `${event.name} hasn’t started yet, so it has no orders. New orders go to ${now.name}.`
-				: `${event.name} hasn’t started yet. Its orders show here, numbered from #1, once you make it current.`;
+				: `${event.name} hasn’t started yet. Its orders show here, numbered from #1, once its admin start comes.`;
 		return "";
 	};
 

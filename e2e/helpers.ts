@@ -48,19 +48,29 @@ export interface EventDraft {
 	opens?: number;
 	closes?: number;
 	delivers?: number;
-	status: "Upcoming" | "Current" | "Done";
 }
 
-/** Fills the event editor; the caller saves, since saving may ask first. */
+/**
+ * Fills the event editor; the caller saves. Its status follows the dates:
+ * by default ordering opened yesterday, so it's current.
+ */
 export async function fillEvent(page: Page, draft: EventDraft) {
 	await page.locator("#event-name").fill(draft.name);
 	await page.locator("#event-open").fill(`${day(draft.opens ?? -1)}T09:00`);
 	await page.locator("#event-close").fill(`${day(draft.closes ?? 10)}T23:59`);
 	await page.getByLabel("Add a day").fill(day(draft.delivers ?? 14));
 	await page.getByRole("button", { name: "Add", exact: true }).click();
-	await page
-		.getByRole("radio", { name: new RegExp(`^${draft.status}`) })
-		.check();
+}
+
+/**
+ * Ends an event: its ordering and admin times move into the past, so it's
+ * done. The caller is on its editor.
+ */
+export async function endEvent(page: Page) {
+	await page.locator("#event-open").fill(`${day(-4)}T09:00`);
+	await page.locator("#event-close").fill(`${day(-3)}T09:00`);
+	await page.locator("#event-admin-end").fill(`${day(-2)}T09:00`);
+	await page.getByRole("button", { name: "Save changes" }).click();
 }
 
 export async function newEvent(page: Page, draft: EventDraft) {

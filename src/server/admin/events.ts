@@ -4,14 +4,13 @@ import { isCalendarDate, tidyDates } from "~/lib/delivery-dates";
 import {
 	EVENT_DELIVERY_DATES_MAX,
 	EVENT_MAX_ORDERS_LIMIT,
-	EVENT_STATUSES,
 	isDateTime,
-	isEventStatus,
 } from "~/lib/events";
 import { writeActivity } from "../activity-log-repo";
 import { eventSnapshot } from "../activity-snapshots";
 import { requirePermission, requireStaff } from "../admin-auth";
-import { getDb } from "../db";
+import { getDb, recheckEventStatuses } from "../db";
+import { syncEventStatuses } from "../event-status-sync";
 import {
 	currentEvent,
 	deleteEvent,
@@ -21,7 +20,6 @@ import {
 	eventOrderTotal,
 	getEvent,
 	listEvents,
-	otherEventWithStatus,
 	saveEvent,
 } from "../events-repo";
 import { staffActor } from "../order-actor";
@@ -109,20 +107,34 @@ export const saveEventFn = createServerFn({ method: "POST" })
 				);
 			maxOrders = value;
 		}
-		if (!isEventStatus(event.status))
+		const adminStartAt = text(event, "adminStartAt", {
+			label: "Admin starts",
+			max: 19,
+		}).slice(0, 16);
+		const adminEndAt = text(event, "adminEndAt", {
+			label: "Admin ends",
+			max: 19,
+		}).slice(0, 16);
+		if (!isDateTime(adminStartAt))
+			throw new InputError("Admin starts needs a day and a time.");
+		if (!isDateTime(adminEndAt))
+			throw new InputError("Admin ends needs a day and a time.");
+		// The shop only takes orders for the current event.
+		if (adminStartAt > ordersOpenAt)
 			throw new InputError(
-				"Pick where the event is: upcoming, current or done.",
+				"Admin has to start by the time ordering opens, so the event is current to take orders.",
 			);
+		if (adminEndAt < ordersCloseAt)
+			throw new InputError("Admin can’t end before ordering closes.");
 		return {
 			id: id || null,
-			// Making it current marks the event that's current now done.
-			finishCurrent: source.finishCurrent === true,
 			event: {
 				name: oneSpace(text(event, "name", { label: "Name", max: 80 })),
 				ordersOpenAt,
 				ordersCloseAt,
+				adminStartAt,
+				adminEndAt,
 				deliveryDates,
-				status: event.status,
 				maxOrders,
 				notes: text(event, "notes", {
 					label: "Notes",
@@ -140,31 +152,18 @@ export const saveEventFn = createServerFn({ method: "POST" })
 			throw new InputError(
 				`There’s already an event called “${data.event.name}”.`,
 			);
-		const current =
-			data.event.status === "current"
-				? otherEventWithStatus("current", data.id ?? undefined)
-				: null;
-		if (current && !data.finishCurrent)
-			throw new InputError(
-				`“${current.name}” is the current event. Mark it ${EVENT_STATUSES.done.label.toLowerCase()} or upcoming first.`,
-			);
-		// One step: the old event is done and the new one current, or neither.
-		const after = getDb().transaction(() => {
-			if (current) {
-				const finished = getEvent(
-					saveEvent(current.id, { ...current, status: "done" }),
-				);
-				if (finished)
-					writeActivity(
-						"events",
-						{ id: finished.id, name: finished.name },
-						staffActor(user),
-						"edited",
-						diffSnapshots(eventSnapshot(current), eventSnapshot(finished)),
-					);
-			}
-			return getEvent(saveEvent(data.id, data.event));
+		const db = getDb();
+		// Its status follows its admin start and end, and may move another
+		// event's (a new current event makes the last one done).
+		const after = db.transaction(() => {
+			const id = saveEvent(data.id, {
+				...data.event,
+				status: before?.status ?? "upcoming",
+			});
+			syncEventStatuses(db);
+			return getEvent(id);
 		})();
+		recheckEventStatuses();
 		const changes = before
 			? diffSnapshots(eventSnapshot(before), eventSnapshot(after))
 			: [];
@@ -191,7 +190,7 @@ export const deleteEventFn = createServerFn({ method: "POST" })
 		const orders = eventOrderTotal(data.id);
 		if (orders)
 			throw new InputError(
-				`“${event.name}” has ${orders.toLocaleString()} ${orders === 1 ? "order" : "orders"}, so it stays to keep them together. Mark it done instead.`,
+				`“${event.name}” has ${orders.toLocaleString()} ${orders === 1 ? "order" : "orders"}, so it stays to keep them together. It turns done after its admin end.`,
 			);
 		if (!deleteEvent(data.id))
 			throw new InputError("That event was already deleted.");

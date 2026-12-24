@@ -11,6 +11,8 @@ interface EventRow {
 	name: string;
 	orders_open_at: string;
 	orders_close_at: string;
+	admin_start_at: string;
+	admin_end_at: string;
 	delivery_dates: string;
 	status: string;
 	notes: string;
@@ -33,6 +35,8 @@ const toEvent = (row: EventRow): ShopEvent => ({
 	name: row.name,
 	ordersOpenAt: row.orders_open_at,
 	ordersCloseAt: row.orders_close_at,
+	adminStartAt: row.admin_start_at,
+	adminEndAt: row.admin_end_at,
 	deliveryDates: parseDates(row.delivery_dates),
 	status: isEventStatus(row.status) ? row.status : "upcoming",
 	notes: row.notes,
@@ -78,6 +82,8 @@ export function saveEvent(id: string | null, input: EventInput) {
 		name: input.name,
 		ordersOpenAt: input.ordersOpenAt,
 		ordersCloseAt: input.ordersCloseAt,
+		adminStartAt: input.adminStartAt,
+		adminEndAt: input.adminEndAt,
 		deliveryDates: JSON.stringify(tidyDates(input.deliveryDates)),
 		status: input.status,
 		notes: input.notes,
@@ -88,7 +94,8 @@ export function saveEvent(id: string | null, input: EventInput) {
 		const { changes } = db
 			.query(
 				`UPDATE events SET name = $name, orders_open_at = $ordersOpenAt,
-				   orders_close_at = $ordersCloseAt, delivery_dates = $deliveryDates,
+				   orders_close_at = $ordersCloseAt, admin_start_at = $adminStartAt,
+				   admin_end_at = $adminEndAt, delivery_dates = $deliveryDates,
 				   status = $status, notes = $notes, max_orders = $maxOrders, updated_at = $now
 				 WHERE id = $id`,
 			)
@@ -98,10 +105,10 @@ export function saveEvent(id: string | null, input: EventInput) {
 	}
 	const newId = `evt-${crypto.randomUUID().slice(0, 8)}`;
 	db.query(
-		`INSERT INTO events (id, name, orders_open_at, orders_close_at, delivery_dates,
-		   status, notes, max_orders, created_at, updated_at)
-		 VALUES ($id, $name, $ordersOpenAt, $ordersCloseAt, $deliveryDates,
-		   $status, $notes, $maxOrders, $now, $now)`,
+		`INSERT INTO events (id, name, orders_open_at, orders_close_at, admin_start_at,
+		   admin_end_at, delivery_dates, status, notes, max_orders, created_at, updated_at)
+		 VALUES ($id, $name, $ordersOpenAt, $ordersCloseAt, $adminStartAt,
+		   $adminEndAt, $deliveryDates, $status, $notes, $maxOrders, $now, $now)`,
 	).run({ id: newId, ...params });
 	return newId;
 }
@@ -113,7 +120,7 @@ export function deleteEvent(id: string) {
 	return changes > 0;
 }
 
-/** The event the shop is working on now, if one is marked current. */
+/** The event the shop is working on now, if one is current (see `statusesAt`). */
 export function currentEvent(): ShopEvent | null {
 	const row = getDb()
 		.query("SELECT * FROM events WHERE status = 'current' LIMIT 1")
@@ -124,7 +131,7 @@ export function currentEvent(): ShopEvent | null {
 /**
  * The event the shop pages are about: the current one, else the next
  * upcoming one, else the latest that's done. So the owner can still set up
- * a landing page while no event is marked current.
+ * a landing page while no event is current.
  */
 export function shopEvent(): ShopEvent | null {
 	return currentEvent() ?? sortEvents(listEvents())[0] ?? null;

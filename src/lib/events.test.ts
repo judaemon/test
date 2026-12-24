@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { type ShopEvent, sortEvents } from "./events";
+import {
+	addDays,
+	defaultAdminWindow,
+	type ShopEvent,
+	sortEvents,
+	statusesAt,
+} from "./events";
 
 const event = (
 	name: string,
@@ -12,6 +18,8 @@ const event = (
 	status,
 	ordersOpenAt: "2026-01-01T00:00",
 	ordersCloseAt: `${day}T23:59`,
+	adminStartAt: "2026-01-01T00:00",
+	adminEndAt: `${day}T23:59`,
 	deliveryDates: [day],
 	notes: "",
 	maxOrders: null,
@@ -51,5 +59,52 @@ describe("sortEvents", () => {
 		const list = [hop, ball];
 		sortEvents(list);
 		expect(list.map((e) => e.name)).toEqual(["Hop", "Ball"]);
+	});
+});
+
+describe("admin times", () => {
+	test("by default the admin runs from ordering's open to 5 days after it closes", () => {
+		expect(defaultAdminWindow("2026-12-01T09:00", "2026-12-23T23:59")).toEqual({
+			adminStartAt: "2026-12-01T09:00",
+			adminEndAt: "2026-12-28T23:59",
+		});
+		expect(addDays("2026-12-30T10:00", 5)).toBe("2027-01-04T10:00");
+	});
+
+	const hop = {
+		id: "hop",
+		ordersOpenAt: "2026-12-01T09:00",
+		ordersCloseAt: "2026-12-23T23:59",
+		adminStartAt: "2026-12-01T09:00",
+		adminEndAt: "2026-12-28T23:59",
+	};
+	test("an event is upcoming, then current, then done", () => {
+		expect(statusesAt([hop], "2026-11-30T23:59").hop).toBe("upcoming");
+		expect(statusesAt([hop], "2026-12-01T09:00").hop).toBe("current");
+		// Ordering over, but staff still fulfill it.
+		expect(statusesAt([hop], "2026-12-25T12:00").hop).toBe("current");
+		expect(statusesAt([hop], "2026-12-28T23:59").hop).toBe("done");
+	});
+
+	test("with overlapping admin times, the one taking orders is current", () => {
+		const ball = {
+			id: "ball",
+			ordersOpenAt: "2026-12-26T09:00",
+			ordersCloseAt: "2027-01-05T23:59",
+			adminStartAt: "2026-12-26T09:00",
+			adminEndAt: "2027-01-10T23:59",
+		};
+		expect(statusesAt([hop, ball], "2026-12-25T12:00")).toEqual({
+			hop: "current",
+			ball: "upcoming",
+		});
+		expect(statusesAt([hop, ball], "2026-12-26T10:00")).toEqual({
+			hop: "done",
+			ball: "current",
+		});
+		expect(statusesAt([hop, ball], "2027-01-11T00:00")).toEqual({
+			hop: "done",
+			ball: "done",
+		});
 	});
 });

@@ -1,6 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import {
+	day,
+	endEvent,
 	fillEvent,
 	go,
 	newEvent,
@@ -76,12 +78,8 @@ test("with no events, event pages are empty and offer to add one", async () => {
 	await expect(admin).toHaveURL(/\/admin\/events\/new/);
 });
 
-test("making the first event current asks before opening the shop", async () => {
-	await newEvent(admin, { name: "Spring Ball", status: "Current" });
-	const confirm = admin.getByRole("alertdialog");
-	await expect(confirm).toContainText("Open the shop for Spring Ball?");
-	await expect(confirm).toContainText("numbered from #1");
-	await confirm.getByRole("button", { name: "Open the shop" }).click();
+test("an event whose admin times have started is current by itself", async () => {
+	await newEvent(admin, { name: "Spring Ball", opens: -2 });
 	await expect(
 		admin.getByText(
 			"Spring Ball is the current event. Its orders are numbered from #1.",
@@ -124,30 +122,10 @@ test("an event with orders can't be deleted; it says to mark it done", async () 
 	await expect(admin.getByText(/It has orders, so it stays/)).toBeVisible();
 });
 
-test("“Not yet” leaves the current event as it is", async () => {
+test("a newer event taking orders becomes current; the old one is done", async () => {
 	await go(admin, "/admin/events/new");
-	await fillEvent(admin, { name: "Summer Ball", status: "Current" });
+	await fillEvent(admin, { name: "Summer Ball", opens: -1 });
 	await admin.getByRole("button", { name: "Add event" }).click();
-	const confirm = admin.getByRole("alertdialog");
-	await expect(confirm).toContainText("Make Summer Ball the current event?");
-	await expect(confirm).toContainText("Spring Ball is the current event now");
-	await expect(confirm).toContainText("2 orders stay");
-	await confirm.getByRole("button", { name: "Not yet" }).click();
-	await expect(confirm).toHaveCount(0);
-	// Nothing saved: still on the new event form, Spring Ball still current.
-	await expect(admin).toHaveURL(/\/admin\/events\/new/);
-	await go(admin, "/admin/orders");
-	await expect(picker(admin)).toHaveAccessibleName(/Spring Ball, current/);
-});
-
-test("making a new event current finishes the old one and starts fresh", async () => {
-	await go(admin, "/admin/events/new");
-	await fillEvent(admin, { name: "Summer Ball", status: "Current" });
-	await admin.getByRole("button", { name: "Add event" }).click();
-	await admin
-		.getByRole("alertdialog")
-		.getByRole("button", { name: "Make it current" })
-		.click();
 	await expect(
 		admin.getByText(
 			"Summer Ball is the current event. Its orders are numbered from #1.",
@@ -355,8 +333,13 @@ test("pay links find the right order across events", async () => {
 });
 
 test("an event with no orders can be deleted", async () => {
-	await newEvent(admin, { name: "Autumn Ball", status: "Upcoming" });
-	await expect(admin.getByText("Event added.")).toBeVisible();
+	await newEvent(admin, {
+		name: "Autumn Ball",
+		opens: 30,
+		closes: 40,
+		delivers: 45,
+	});
+	await expect(admin.getByText("Event added. It’s upcoming.")).toBeVisible();
 	await go(admin, "/admin/events");
 	await admin
 		.getByRole("link", { name: /Autumn Ball/ })
@@ -369,20 +352,19 @@ test("an event with no orders can be deleted", async () => {
 	await expect(admin.getByText("Autumn Ball")).toHaveCount(0);
 });
 
-test("making a past event current again carries its numbers on", async () => {
+test("moving a past event's times on makes it current, and its numbers carry on", async () => {
 	await go(admin, "/admin/events");
 	await admin
 		.getByRole("link", { name: /Spring Ball/ })
 		.first()
 		.click();
 	await expect(admin.locator("#event-name")).toHaveValue("Spring Ball");
-	await admin.getByRole("radio", { name: /^Current/ }).check();
+	// Opens (and so its admin starts) after Summer Ball's: it takes over.
+	await admin.locator("#event-open").fill(`${day(0)}T00:00`);
+	await expect(admin.locator("#event-admin-start")).toHaveValue(
+		`${day(0)}T00:00`,
+	);
 	await admin.getByRole("button", { name: "Save changes" }).click();
-	const confirm = admin.getByRole("alertdialog");
-	await expect(confirm).toContainText("Make Spring Ball the current event?");
-	await expect(confirm).toContainText("carry on after its 2 orders");
-	await expect(confirm).not.toContainText("#1");
-	await confirm.getByRole("button", { name: "Make it current" }).click();
 	await expect(
 		admin.getByText(/Spring Ball is the current event\. New orders carry on/),
 	).toBeVisible();
@@ -394,23 +376,17 @@ test("making a past event current again carries its numbers on", async () => {
 	expect(third.number).toBe("#3");
 });
 
-test("stopping the current event asks first, then the shop is view only", async () => {
-	await go(admin, "/admin/events");
-	await admin
-		.getByRole("link", { name: /Spring Ball/ })
-		.first()
-		.click();
-	await expect(admin.locator("#event-name")).toHaveValue("Spring Ball");
-	await admin.getByRole("radio", { name: /^Done/ }).check();
-	await admin.getByRole("button", { name: "Save changes" }).click();
-	const confirm = admin.getByRole("alertdialog");
-	await expect(confirm).toContainText("Stop taking orders for Spring Ball?");
-	await confirm.getByRole("button", { name: "Keep it current" }).click();
-	await expect(confirm).toHaveCount(0);
-
-	await admin.getByRole("button", { name: "Save changes" }).click();
-	await confirm.getByRole("button", { name: "Stop orders" }).click();
-	await expect(admin.getByText(/The shop is view only/)).toBeVisible();
+test("once every event's admin end has passed, the shop is view only", async () => {
+	for (const name of ["Summer Ball", "Spring Ball"]) {
+		await go(admin, "/admin/events");
+		await admin
+			.getByRole("link", { name: new RegExp(name) })
+			.first()
+			.click();
+		await expect(admin.locator("#event-name")).toHaveValue(name);
+		await endEvent(admin);
+		await expect(admin.getByText(/Changes saved|is done now/)).toBeVisible();
+	}
 
 	await go(shopper, "/shop");
 	await shopper.locator('a[href^="/products/"]').first().click();
@@ -424,7 +400,7 @@ test("stopping the current event asks first, then the shop is view only", async 
 	await go(admin, "/admin/orders");
 	const notice = admin.getByRole("region", { name: "No event right now" });
 	await expect(notice).toContainText("No event right now");
-	await expect(notice).toContainText("until you make an event current");
+	await expect(notice).toContainText("until an event’s admin start comes");
 	await expect(
 		admin.getByRole("heading", { name: "Choose an event" }),
 	).toBeVisible();

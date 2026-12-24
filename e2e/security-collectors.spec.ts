@@ -13,11 +13,10 @@ import { go, newEvent, openPage, signIn } from "./helpers";
 test("cash collector accounts can't be abused", async ({ browser }) => {
 	const a = await openPage(browser);
 	await signIn(a.page);
-	await newEvent(a.page, { name: "Sec Ball", status: "Current" });
-	await a.page
-		.getByRole("alertdialog")
-		.getByRole("button", { name: "Open the shop" })
-		.click();
+	await newEvent(a.page, { name: "Sec Ball" });
+	await expect(
+		a.page.getByText("Sec Ball is the current event."),
+	).toBeVisible();
 
 	// Squatting: a shopper can't sign up with a collector email.
 	const squat = await a.page.request.post(`${E2E_URL}/api/auth/sign-up/email`, {
