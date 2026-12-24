@@ -167,10 +167,9 @@ function LandingPageEditor() {
 				when={event()}
 				fallback={
 					<div class={cn(adminCard, "px-5 py-6")}>
-						<p class="font-semibold">No event is current.</p>
+						<p class="font-semibold">No events yet.</p>
 						<p class="mt-1 text-sm text-petal-900/70">
-							The landing page belongs to the current event. Make an event
-							current to set up its landing page.
+							Each event has its own landing page. Add an event to set one up.
 						</p>
 						<Link to="/admin/events" class={cn(adminButton.secondary, "mt-4")}>
 							Go to Events
@@ -178,6 +177,29 @@ function LandingPageEditor() {
 					</div>
 				}
 			>
+				{/* No event is current: say whose page this is, and how it goes live. */}
+				<Show when={event() && event()?.status !== "current"}>
+					<div
+						class={cn(
+							adminCard,
+							"mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm",
+						)}
+					>
+						<p class="min-w-0 flex-1">
+							<strong class="font-semibold">No event is current.</strong> You’re
+							editing {event()?.name}’s landing page (
+							{event()?.status === "done" ? "done" : "upcoming"}). It shows once
+							that event is current and fully booked.
+						</p>
+						<Link
+							to="/admin/events/$eventId"
+							params={{ eventId: event()?.id ?? "" }}
+							class="shrink-0 rounded font-medium text-petal-700 underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-petal-500"
+						>
+							Open the event <span aria-hidden="true">→</span>
+						</Link>
+					</div>
+				</Show>
 				{/* Whether this page is live right now, and where to change that. */}
 				<p
 					class={cn(

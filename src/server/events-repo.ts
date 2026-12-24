@@ -1,6 +1,6 @@
 import { tidyDates } from "~/lib/delivery-dates";
 import type { EventStatus, ShopEvent } from "~/lib/events";
-import { isEventStatus } from "~/lib/events";
+import { isEventStatus, sortEvents } from "~/lib/events";
 import { type LandingPage, readLanding } from "~/lib/landing";
 import { getDb, nowIso } from "./db";
 
@@ -119,6 +119,15 @@ export function currentEvent(): ShopEvent | null {
 		.query("SELECT * FROM events WHERE status = 'current' LIMIT 1")
 		.get() as EventRow | null;
 	return row ? toEvent(row) : null;
+}
+
+/**
+ * The event the shop pages are about: the current one, else the next
+ * upcoming one, else the latest that's done. So the owner can still set up
+ * a landing page while no event is marked current.
+ */
+export function shopEvent(): ShopEvent | null {
+	return currentEvent() ?? sortEvents(listEvents())[0] ?? null;
 }
 
 /** Replaces an event's delivery days (from Admin → Delivery dates). */

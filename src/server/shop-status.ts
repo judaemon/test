@@ -8,11 +8,11 @@ import { landingSnapshot } from "./activity-snapshots";
 import { requirePermission } from "./admin-auth";
 import { dedicationCardsOn } from "./dedication-cards-repo";
 import {
-	currentEvent,
 	eventOrderCount,
 	getEvent,
 	getEventLanding,
 	saveEventLanding,
+	shopEvent,
 } from "./events-repo";
 import { staffActor } from "./order-actor";
 import {
@@ -31,11 +31,15 @@ export const listShopWishesFn = createServerFn({ method: "GET" }).handler(
 	},
 );
 
-/** Admin → Shop: how it runs (from the current event), and the names left. */
+/**
+ * Admin → Shop and Landing page: how the shop runs, and the names left. The
+ * event is the current one, else the one the shop would turn to next (see
+ * `shopEvent`), marked with its status.
+ */
 export const getShopAdminFn = createServerFn({ method: "GET" }).handler(
 	async () => {
 		await requirePermission("shop.view");
-		const event = currentEvent();
+		const event = shopEvent();
 		return {
 			status: getShopStatus(),
 			wishes: listShopWishes(),
@@ -44,12 +48,13 @@ export const getShopAdminFn = createServerFn({ method: "GET" }).handler(
 				? {
 						id: event.id,
 						name: event.name,
+						status: event.status,
 						maxOrders: event.maxOrders,
 						orders: eventOrderCount(event.id),
 						deliveryDates: event.deliveryDates,
 					}
 				: null,
-			/** The current event's landing page, to edit. */
+			/** That event's landing page, to edit. */
 			landing: event ? getEventLanding(event.id) : null,
 		};
 	},

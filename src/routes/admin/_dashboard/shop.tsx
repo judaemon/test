@@ -61,6 +61,8 @@ function ShopPage() {
 		const current = event();
 		const ordering = loaded().status.ordering;
 		if (!current) return "No event is current.";
+		if (current.status !== "current")
+			return `No event is current, so the shop is view only. ${current.name} is ${current.status === "done" ? "done" : "upcoming"}: make it current on its page to take orders.`;
 		if (ordering?.phase === "soon")
 			return `${current.name} is current. Ordering opens ${dateTimeLabel(ordering.opensAt)}.`;
 		if (ordering?.phase === "over")
