@@ -1,13 +1,16 @@
 import { createServerFn } from "@tanstack/solid-start";
 
-import { CIVILIAN } from "~/lib/cadets";
+import { CIVILIAN, COMPANIES } from "~/lib/cadets";
 import type { CollectOrder, CollectorPage } from "~/lib/collectors";
+import type { OrderActor } from "~/lib/order-log";
+import { can } from "~/lib/permissions";
 import { isPaymentSettled, type Order } from "~/types/order";
-import { getStaffUser } from "./admin-auth";
+import { getStaffUser, type StaffUser } from "./admin-auth";
 import { collectorActor, getSignedInCollector } from "./collector-auth";
 import type { Collector } from "./collectors-repo";
 import { getSessionUser } from "./customer-auth";
-import { getEvent } from "./events-repo";
+import { currentEvent, getEvent } from "./events-repo";
+import { staffActor } from "./order-actor";
 import {
 	getOrderById,
 	listCompanyCashOrders,
@@ -35,6 +38,63 @@ const toCollectOrder = (order: Order): CollectOrder => {
 	};
 };
 
+/** Staff can use the collector page if they can check payments. */
+const staffCanCollect = (staff: StaffUser | null) =>
+	Boolean(staff && can(staff, "orders.payments"));
+
+/** Who is collecting on this request, and as whom changes are logged. */
+interface Collecting {
+	collector: Collector;
+	actor: OrderActor;
+	/** Staff only: the companies they may switch between. */
+	staffCompanies?: string[];
+}
+
+/**
+ * A collector account, or staff signed in to the admin who can check
+ * payments: those get the current event and one of their companies
+ * (`company` when it's one of theirs), with no second sign-in.
+ */
+async function whoCollects(company?: string): Promise<Collecting | null> {
+	const collector = await getSignedInCollector();
+	if (collector) return { collector, actor: collectorActor(collector) };
+	const staff = await getStaffUser();
+	if (!staff || !staffCanCollect(staff)) return null;
+	const allowed = staff.orderCompanies ?? COMPANIES.map((each) => each.name);
+	if (!allowed.length) return null;
+	const chosen = company && allowed.includes(company) ? company : allowed[0];
+	return {
+		collector: {
+			userId: staff.id,
+			accountName: staff.email,
+			name: staff.name,
+			company: chosen,
+			eventId: currentEvent()?.id ?? "",
+			createdAt: "",
+			updatedAt: "",
+		},
+		actor: { ...staffActor(staff), source: "/collect" },
+		staffCompanies: allowed,
+	};
+}
+
+const companyInput = (input: unknown) => {
+	const company = asRecord(input ?? {}).company;
+	return typeof company === "string" ? company.slice(0, 40) : undefined;
+};
+
+function pageOf(who: Collecting): CollectorPage {
+	const page = pageFor(who.collector);
+	return who.staffCompanies
+		? {
+				...page,
+				staff: {
+					companies: who.staffCompanies.length > 1 ? who.staffCompanies : [],
+				},
+			}
+		: page;
+}
+
 function pageFor(collector: Collector): CollectorPage {
 	const event = getEvent(collector.eventId);
 	const orders = event
@@ -58,13 +118,13 @@ function pageFor(collector: Collector): CollectorPage {
 	};
 }
 
-/** The collector's own list; null when nobody (or not a collector) is signed in. */
-export const getCollectPageFn = createServerFn({ method: "GET" }).handler(
-	async (): Promise<CollectorPage | null> => {
-		const collector = await getSignedInCollector();
-		return collector ? pageFor(collector) : null;
-	},
-);
+/** The collector's own list; null when nobody who can collect is signed in. */
+export const getCollectPageFn = createServerFn({ method: "GET" })
+	.validator((input: unknown) => ({ company: companyInput(input) }))
+	.handler(async ({ data }): Promise<CollectorPage | null> => {
+		const who = await whoCollects(data.company);
+		return who ? pageOf(who) : null;
+	});
 
 export type MarkCashResult =
 	| { ok: true; page: CollectorPage }
@@ -81,20 +141,22 @@ export const markCashFn = createServerFn({ method: "POST" })
 		return {
 			orderId: text(source, "orderId", { max: 64 }),
 			received: source.received === true,
+			company: companyInput(source),
 		};
 	})
 	.handler(async ({ data }): Promise<MarkCashResult> => {
-		const collector = await getSignedInCollector();
-		if (!collector)
+		const who = await whoCollects(data.company);
+		if (!who)
 			return {
 				ok: false,
 				message: "You’ve been signed out. Sign in again.",
 				page: null,
 			};
+		const { collector } = who;
 		const fail = (message: string): MarkCashResult => ({
 			ok: false,
 			message,
-			page: pageFor(collector),
+			page: pageOf(who),
 		});
 		const order = getOrderById(data.orderId);
 		if (
@@ -130,13 +192,13 @@ export const markCashFn = createServerFn({ method: "POST" })
 				order.id,
 				data.received ? "verified" : "on_hold",
 				collector.name,
-				collectorActor(collector),
+				who.actor,
 			);
 		} catch (error) {
 			if (error instanceof OrderRuleError) return fail(error.message);
 			throw error;
 		}
-		return { ok: true, page: pageFor(collector) };
+		return { ok: true, page: pageOf(who) };
 	});
 
 /**
@@ -149,6 +211,8 @@ export const getCollectSignInStateFn = createServerFn({
 }).handler(async () => {
 	if (await getSignedInCollector()) return { collector: true, other: null };
 	const staff = await getStaffUser();
+	// Staff who can check payments use the page as they are.
+	if (staffCanCollect(staff)) return { collector: true, other: null };
 	if (staff)
 		return { collector: false, other: { name: staff.name, staff: true } };
 	const shopper = await getSessionUser();

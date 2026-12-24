@@ -30,8 +30,16 @@ import { getCollectPageFn, markCashFn } from "~/server/collect";
  * else in the shop stays out of reach.
  */
 export const Route = createFileRoute("/collect/")({
-	loader: async () => {
-		const page = await getCollectPageFn();
+	validateSearch: (search: Record<string, unknown>): { company?: string } => ({
+		/** Staff who reach several companies: the one they're collecting for. */
+		company:
+			typeof search.company === "string" && search.company
+				? search.company
+				: undefined,
+	}),
+	loaderDeps: ({ search }) => ({ company: search.company }),
+	loader: async ({ deps }) => {
+		const page = await getCollectPageFn({ data: { company: deps.company } });
 		if (!page) throw redirect({ to: "/collect/sign-in" });
 		return page;
 	},
@@ -49,6 +57,7 @@ type Filter = "unpaid" | "paid" | "all";
 function CollectPage() {
 	const loaded = Route.useLoaderData();
 	const router = useRouter();
+	const navigate = Route.useNavigate();
 	const [page, setPage] = createSignal<CollectorPage>(loaded());
 	// A reload (refresh, back on the tab) brings the latest list.
 	createEffect(() => setPage(loaded()));
@@ -102,7 +111,11 @@ function CollectPage() {
 		setBusy(true);
 		try {
 			const result = await markCashFn({
-				data: { orderId: pending.order.id, received: pending.received },
+				data: {
+					orderId: pending.order.id,
+					received: pending.received,
+					company: page().collector.company,
+				},
 			});
 			if (!result.page) {
 				window.location.assign("/collect/sign-in");
@@ -156,17 +169,44 @@ function CollectPage() {
 							</p>
 						</div>
 					</div>
-					<button type="button" onClick={signOut} class={adminButton.ghost}>
-						Sign out
-					</button>
+					<Show
+						when={page().staff}
+						fallback={
+							<button type="button" onClick={signOut} class={adminButton.ghost}>
+								Sign out
+							</button>
+						}
+					>
+						<a href="/admin" class={adminButton.ghost}>
+							Back to admin
+						</a>
+					</Show>
 				</header>
+
+				<Show when={page().staff?.companies.length}>
+					<label class="mt-4 flex items-center gap-3 text-sm">
+						<span class="font-medium">Company</span>
+						<select
+							class={cn(adminInput, "w-auto")}
+							value={page().collector.company}
+							onChange={(e) =>
+								navigate({ search: { company: e.currentTarget.value } })
+							}
+						>
+							<For each={page().staff?.companies}>
+								{(company) => <option value={company}>{company}</option>}
+							</For>
+						</select>
+					</label>
+				</Show>
 
 				<Show
 					when={page().event}
 					fallback={
 						<p class="mt-8 rounded-2xl bg-warning px-4 py-3 text-sm text-warning-foreground">
-							The event this account was for was removed. Ask the ORAIA admin to
-							choose your event again.
+							{page().staff
+								? "No event is current right now, so there’s no cash to collect."
+								: "The event this account was for was removed. Ask the ORAIA admin to choose your event again."}
 						</p>
 					}
 				>

@@ -107,6 +107,12 @@ export interface CollectOrder {
 
 export interface CollectorPage {
 	collector: { name: string; accountName: string; company: string };
+	/**
+	 * Signed in to the admin rather than as a collector: staff who can check
+	 * payments use the page without signing in again. `companies` lists the
+	 * ones they can switch between, when there's more than one.
+	 */
+	staff?: { companies: string[] };
 	/** Null when the admin removed the event the account was for. */
 	event: { id: string; name: string } | null;
 	orders: CollectOrder[];
