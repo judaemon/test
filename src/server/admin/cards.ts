@@ -8,14 +8,19 @@ import {
 	type PrintCard,
 	printStatus,
 } from "~/lib/print-cards";
-import { requirePermission } from "../admin-auth";
+import {
+	requireOrderInScope,
+	requirePermission,
+	type StaffUser,
+	seesOrderOf,
+} from "../admin-auth";
 import { ensureCardLinks } from "../card-links-repo";
 import {
 	clearCardPrints,
 	listCardPrints,
 	recordCardPrints,
 } from "../card-prints-repo";
-import { listOrders } from "../orders-repo";
+import { getOrderById, listOrders } from "../orders-repo";
 import { asRecord, InputError, text } from "../validate";
 import { viewedEvent } from "../viewed-event";
 
@@ -31,7 +36,7 @@ export interface PrintCardsResult {
  */
 export const listPrintCardsFn = createServerFn({ method: "GET" }).handler(
 	async (): Promise<PrintCardsResult> => {
-		await requirePermission("cards.print");
+		const user = await requirePermission("cards.print");
 		const prints = new Map(
 			listCardPrints().map((print) => [
 				`${print.orderId}/${print.slot}`,
@@ -44,6 +49,7 @@ export const listPrintCardsFn = createServerFn({ method: "GET" }).handler(
 			eventId: viewedEvent().id,
 		})) {
 			if (order.stage === "cancelled") continue;
+			if (!seesOrderOf(user, order.details.company)) continue;
 			const { details } = order;
 			const buyer = details.lastName
 				? `${details.lastName}, ${details.firstName}`
@@ -95,6 +101,13 @@ export const listPrintCardsFn = createServerFn({ method: "GET" }).handler(
 
 const MAX_CARDS = 2000;
 
+/** Cards of orders from companies this person is kept from are refused. */
+function requireCardsInScope(user: StaffUser, cards: { orderId: string }[]) {
+	if (!user.orderCompanies) return;
+	for (const orderId of new Set(cards.map((card) => card.orderId)))
+		requireOrderInScope(user, getOrderById(orderId));
+}
+
 const cardRefs = (input: unknown) => {
 	const list = asRecord(input).cards;
 	if (!Array.isArray(list) || list.length === 0 || list.length > MAX_CARDS)
@@ -126,6 +139,7 @@ export const markCardsPrintedFn = createServerFn({ method: "POST" })
 	)
 	.handler(async ({ data }) => {
 		const user = await requirePermission("cards.print");
+		requireCardsInScope(user, data);
 		recordCardPrints(data, user.name);
 		return { ok: true as const, count: data.length };
 	});
@@ -136,7 +150,8 @@ export const unmarkCardsPrintedFn = createServerFn({ method: "POST" })
 		cardRefs(input).map(({ orderId, slot }) => ({ orderId, slot })),
 	)
 	.handler(async ({ data }) => {
-		await requirePermission("cards.print");
+		const user = await requirePermission("cards.print");
+		requireCardsInScope(user, data);
 		clearCardPrints(data);
 		return { ok: true as const, count: data.length };
 	});

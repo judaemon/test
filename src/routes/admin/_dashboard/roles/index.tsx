@@ -105,6 +105,12 @@ function RoleCard(props: { role: RoleSummary }) {
 						props.role.permissions.length,
 						props.role.isOwner,
 					)}
+					<Show when={props.role.companies.length}>
+						<span class="font-normal text-petal-900/70">
+							{" "}
+							· {props.role.companies.join(", ")} orders only
+						</span>
+					</Show>
 				</p>
 				<Show when={!props.role.isOwner && areas().length}>
 					<p class="mt-0.5 text-xs text-petal-900/60">

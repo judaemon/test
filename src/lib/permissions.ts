@@ -379,3 +379,39 @@ export const canAny = (
 	access: Access | null | undefined,
 	keys: readonly Permission[],
 ) => keys.some((key) => can(access, key));
+
+/**
+ * The permissions that reach orders: a role kept to some companies only
+ * keeps these to them. Reports and customers stay whole-shop permissions.
+ */
+export const ORDER_PERMISSIONS: Permission[] =
+	PERMISSION_GROUPS.find((group) => group.id === "orders")?.permissions.map(
+		(info) => info.key,
+	) ?? [];
+
+/**
+ * Which companies' orders a person's roles let them see: null for every
+ * company. Only roles that reach orders count, so a catalog-only role with
+ * no company doesn't open up everyone's orders to an Alfa-only collector.
+ */
+export function orderCompaniesOf(
+	roles: readonly {
+		isOwner: boolean;
+		permissions: readonly Permission[];
+		companies: readonly string[];
+	}[],
+): string[] | null {
+	if (roles.some((role) => role.isOwner)) return null;
+	const reaching = roles.filter((role) =>
+		role.permissions.some((key) => ORDER_PERMISSIONS.includes(key)),
+	);
+	if (!reaching.length || reaching.some((role) => !role.companies.length))
+		return null;
+	return [...new Set(reaching.flatMap((role) => role.companies))];
+}
+
+/** Whether someone kept to `companies` (null: every one) may see this order. */
+export const seesCompany = (
+	companies: readonly string[] | null | undefined,
+	company: string,
+) => !companies || companies.includes(company);

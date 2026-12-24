@@ -41,7 +41,12 @@ import {
 	WRAPPER_STATUSES,
 } from "~/types/order";
 import type { RecipeItem } from "~/types/product";
-import { requirePermission } from "../admin-auth";
+import {
+	requireOrderInScope,
+	requirePermission,
+	type StaffUser,
+	seesOrderOf,
+} from "../admin-auth";
 import { getFlorist } from "../florists-repo";
 import { staffActor } from "../order-actor";
 import { listOrderLog } from "../order-log-repo";
@@ -97,8 +102,8 @@ export type OrderActionResult =
 export const listAdminOrderRows = createServerFn({ method: "GET" })
 	.validator((input: unknown) => validateOrdersSearch(asRecord(input ?? {})))
 	.handler(async ({ data }) => {
-		await requirePermission("orders.view");
-		return queryOrderRows(data);
+		const user = await requirePermission("orders.view");
+		return queryOrderRows(data, user.orderCompanies);
 	});
 
 export const getAdminOrder = createServerFn({ method: "GET" })
@@ -107,8 +112,9 @@ export const getAdminOrder = createServerFn({ method: "GET" })
 		return id;
 	})
 	.handler(async ({ data }) => {
-		await requirePermission("orders.view");
-		return getOrderById(data) ?? null;
+		const user = await requirePermission("orders.view");
+		const order = getOrderById(data);
+		return order && seesOrderOf(user, order.details.company) ? order : null;
 	});
 
 /**
@@ -127,13 +133,15 @@ export const listOrdersToPrint = createServerFn({ method: "GET" })
 		};
 	})
 	.handler(async ({ data }) => {
-		await requirePermission("orders.view");
+		const user = await requirePermission("orders.view");
 		const latest = latestOrderNumber();
+		const mine = (orders: Order[]) =>
+			orders.filter((order) => seesOrderOf(user, order.details.company));
 		return {
 			latest,
 			newOrders:
-				data.after === undefined ? [] : listOrdersAfterNumber(data.after),
-			recent: listOrdersAfterNumber(Math.max(0, latest - 8)).reverse(),
+				data.after === undefined ? [] : mine(listOrdersAfterNumber(data.after)),
+			recent: mine(listOrdersAfterNumber(Math.max(0, latest - 8))).reverse(),
 		};
 	});
 
@@ -147,6 +155,16 @@ async function runAction(action: () => Order): Promise<OrderActionResult> {
 	}
 }
 
+/** Refuses an order of a company this person is kept from (Admin → Roles). */
+const requireInScope = (user: StaffUser, orderId: string) =>
+	requireOrderInScope(user, getOrderById(orderId));
+
+/** Someone kept to some companies can only file orders under them. */
+const outOfScopeCompany = (user: StaffUser, company: string) =>
+	seesOrderOf(user, company)
+		? undefined
+		: `You can only take orders for ${user.orderCompanies?.join(" or ")}. Pick that company.`;
+
 export const moveOrder = createServerFn({ method: "POST" })
 	.validator((input: unknown) => {
 		const source = asRecord(input);
@@ -157,6 +175,7 @@ export const moveOrder = createServerFn({ method: "POST" })
 	})
 	.handler(async ({ data }) => {
 		const user = await requirePermission("orders.move");
+		requireInScope(user, data.id);
 		return runAction(() =>
 			setOrderStage(data.id, data.stage, staffActor(user)),
 		);
@@ -215,6 +234,7 @@ export const cancelOrderFn = createServerFn({ method: "POST" })
 	.validator(parseCancellation)
 	.handler(async ({ data }): Promise<OrderActionResult> => {
 		const user = await requirePermission("orders.cancel");
+		requireInScope(user, data.id);
 		return withProof("cancellations", data.proof, (proofFile) =>
 			cancelOrder(
 				data.id,
@@ -238,6 +258,7 @@ export const cancelBouquetFn = createServerFn({ method: "POST" })
 	})
 	.handler(async ({ data }): Promise<OrderActionResult> => {
 		const user = await requirePermission("orders.cancel");
+		requireInScope(user, data.id);
 		return withProof("cancellations", data.proof, (proofFile) =>
 			cancelBouquet(
 				data.id,
@@ -270,6 +291,7 @@ export const changePaymentMethodFn = createServerFn({ method: "POST" })
 	})
 	.handler(async ({ data }): Promise<OrderActionResult> => {
 		const user = await requirePermission("orders.payments");
+		requireInScope(user, data.id);
 		return withProof("proofs", data.proof, (proofFile) =>
 			changePaymentMethod(
 				data.id,
@@ -304,6 +326,7 @@ export const setReferenceNumberFn = createServerFn({ method: "POST" })
 	})
 	.handler(async ({ data }) => {
 		const user = await requirePermission("orders.payments");
+		requireInScope(user, data.id);
 		return runAction(() =>
 			setReferenceNumber(data.id, data.referenceNumber, staffActor(user)),
 		);
@@ -319,6 +342,7 @@ export const reviewOrderPayment = createServerFn({ method: "POST" })
 	})
 	.handler(async ({ data }) => {
 		const user = await requirePermission("orders.payments");
+		requireInScope(user, data.id);
 		return runAction(() =>
 			reviewPayment(data.id, data.status, user.name, staffActor(user)),
 		);
@@ -335,6 +359,7 @@ export const updateWrapperStatus = createServerFn({ method: "POST" })
 	})
 	.handler(async ({ data }) => {
 		const user = await requirePermission("orders.edit");
+		requireInScope(user, data.id);
 		return runAction(() =>
 			setWrapperStatus(data.id, data.line, data.status, staffActor(user)),
 		);
@@ -350,6 +375,7 @@ export const updateDeliveryDate = createServerFn({ method: "POST" })
 	})
 	.handler(async ({ data }) => {
 		const user = await requirePermission("orders.edit");
+		requireInScope(user, data.id);
 		return runAction(() =>
 			setDeliveryDate(data.id, data.date, staffActor(user)),
 		);
@@ -413,6 +439,8 @@ export const assignFloristFn = createServerFn({ method: "POST" })
 	})
 	.handler(async ({ data }) => {
 		const user = await requirePermission("orders.assign");
+		for (const orderId of new Set(data.bouquets.map((ref) => ref.orderId)))
+			requireInScope(user, orderId);
 		const floristId = assignableFlorist(data.floristId);
 		const result = assignFlorist(data.bouquets, floristId, staffActor(user));
 		return { ...result, message: assignedMessage(result, floristId) };
@@ -430,7 +458,7 @@ export const assignFloristMatchingFn = createServerFn({ method: "POST" })
 	.handler(async ({ data }) => {
 		const user = await requirePermission("orders.assign");
 		const floristId = assignableFlorist(data.floristId);
-		const rows = matchingOrderRows(data.search).filter(
+		const rows = matchingOrderRows(data.search, user.orderCompanies).filter(
 			(row) => row.order.stage !== "cancelled",
 		);
 		if (rows.length > ASSIGN_MAX)
@@ -471,6 +499,7 @@ export const assignRider = createServerFn({ method: "POST" })
 	})
 	.handler(async ({ data }) => {
 		const user = await requirePermission("orders.assign");
+		requireInScope(user, data.id);
 		return runAction(() => setRider(data.id, data, staffActor(user)));
 	});
 
@@ -485,6 +514,7 @@ export const uploadDeliveryPhoto = createServerFn({ method: "POST" })
 	})
 	.handler(async ({ data }): Promise<OrderActionResult> => {
 		const user = await requirePermission("orders.move");
+		requireInScope(user, data.id);
 		let fileName: string;
 		try {
 			fileName = await saveImage("delivery", data.file);
@@ -675,6 +705,8 @@ export const createChatOrderFn = createServerFn({ method: "POST" })
 	.validator(parseChatOrderForm)
 	.handler(async ({ data }): Promise<ChatOrderResult> => {
 		const user = await requirePermission("orders.create");
+		const outside = outOfScopeCompany(user, data.details.company);
+		if (outside) return { ok: false, message: outside };
 		const checked = checkChatOrder(data);
 		if (checked.problem) return checked.problem;
 		const saved: string[] = [];
@@ -729,9 +761,13 @@ export const createChatOrderFn = createServerFn({ method: "POST" })
 export const getChatOrderAdmin = createServerFn({ method: "GET" })
 	.validator((id: unknown) => text({ id }, "id", { max: 64 }))
 	.handler(async ({ data }) => {
-		await requirePermission("orders.view");
+		const user = await requirePermission("orders.view");
 		const order = getOrderById(data);
-		return order && isChatOrder(order) ? order : null;
+		return order &&
+			isChatOrder(order) &&
+			seesOrderOf(user, order.details.company)
+			? order
+			: null;
 	});
 
 /** Saves changes to an order staff added from a chat. */
@@ -743,10 +779,13 @@ export const updateChatOrderFn = createServerFn({ method: "POST" })
 	})
 	.handler(async ({ data }): Promise<ChatOrderResult> => {
 		const user = await requirePermission("orders.edit");
+		requireInScope(user, data.id);
 		const order = getOrderById(data.id);
 		const previous = order?.lines[0];
 		if (!order || !previous || !isChatOrder(order))
 			return { ok: false, message: "That order can’t be edited here." };
+		const outside = outOfScopeCompany(user, data.form.details.company);
+		if (outside) return { ok: false, message: outside };
 		if (data.form.method !== order.payment.method)
 			return {
 				ok: false,
@@ -837,11 +876,14 @@ export const updateShopOrderFn = createServerFn({ method: "POST" })
 	})
 	.handler(async ({ data }): Promise<ShopOrderEditResult> => {
 		const user = await requirePermission("orders.edit");
+		requireInScope(user, data.id);
 		const order = getOrderById(data.id);
 		if (!order) return { ok: false, message: "Order not found." };
 		if (isChatOrder(order))
 			return { ok: false, message: "Edit this order in its own form." };
 		const parsed = parseCheckoutDetails(data.details);
+		const outside = outOfScopeCompany(user, parsed.company);
+		if (outside) return { ok: false, message: outside };
 		// The delivery date isn't on this form, and may be past by now.
 		const fieldErrors = validateCheckoutDetails({
 			...parsed,
@@ -899,8 +941,10 @@ export const listOrderLogFn = createServerFn({ method: "GET" })
 		};
 	})
 	.handler(async ({ data }) => {
-		await requirePermission("orders.view");
+		const user = await requirePermission("orders.view");
+		if (data.orderId) requireInScope(user, data.orderId);
 		return listOrderLog({
+			companies: user.orderCompanies ?? undefined,
 			orderId: data.orderId || undefined,
 			// One order's history is all of it; the whole log is the event's.
 			eventId: data.orderId ? undefined : viewedEvent().id,
@@ -918,7 +962,8 @@ export type OrderNotesResult =
 export const listOrderNotesFn = createServerFn({ method: "GET" })
 	.validator((input: unknown) => text(asRecord(input), "orderId", { max: 64 }))
 	.handler(async ({ data }) => {
-		await requirePermission("orders.view");
+		const user = await requirePermission("orders.view");
+		requireInScope(user, data);
 		return listOrderNotes(data);
 	});
 
@@ -941,6 +986,7 @@ export const addOrderNoteFn = createServerFn({ method: "POST" })
 	})
 	.handler(async ({ data }): Promise<OrderNotesResult> => {
 		const user = await requirePermission("orders.notes");
+		requireInScope(user, data.orderId);
 		if (!getOrderById(data.orderId))
 			return { ok: false, message: "Order not found." };
 		addOrderNote(data.orderId, data.body, { id: user.id, name: user.name });
@@ -957,6 +1003,7 @@ export const editOrderNoteFn = createServerFn({ method: "POST" })
 		const user = await requirePermission("orders.notes");
 		const note = getOrderNote(data.id);
 		if (!note) return { ok: false, message: "That note was deleted." };
+		requireInScope(user, note.orderId);
 		if (note.authorId !== user.id)
 			return { ok: false, message: "You can only edit your own notes." };
 		editOrderNote(data.id, data.body);
@@ -970,6 +1017,7 @@ export const deleteOrderNoteFn = createServerFn({ method: "POST" })
 		const user = await requirePermission("orders.notes");
 		const note = getOrderNote(data);
 		if (!note) return { ok: false, message: "That note was already deleted." };
+		requireInScope(user, note.orderId);
 		if (note.authorId !== user.id && !can(user, "orders.notes_all"))
 			return {
 				ok: false,

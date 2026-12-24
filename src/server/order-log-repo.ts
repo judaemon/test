@@ -88,6 +88,8 @@ export interface OrderLogQuery {
 	eventId?: string | null;
 	/** Only this person's changes, by the name shown. */
 	actor?: string;
+	/** Only these companies' orders (Admin → Roles). Left out: every company's. */
+	companies?: readonly string[];
 	page?: number;
 	pageSize?: number;
 }
@@ -108,6 +110,15 @@ export function listOrderLog(query: OrderLogQuery = {}) {
 			"(SELECT event_id FROM orders WHERE id = l.order_id) IS $eventId",
 		);
 		params.eventId = query.eventId;
+	}
+	if (query.companies) {
+		const keys = query.companies.map((company, i) => {
+			params[`company${i}`] = company;
+			return `$company${i}`;
+		});
+		where.push(
+			`(SELECT company FROM orders WHERE id = l.order_id) IN (${keys.join(", ") || "NULL"})`,
+		);
 	}
 	const scope = where.length ? `WHERE ${where.join(" AND ")}` : "";
 	const scopeParams = { ...params };

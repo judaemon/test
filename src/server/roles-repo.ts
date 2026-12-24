@@ -1,6 +1,8 @@
+import { isCompanyName } from "~/lib/collectors";
 import {
 	ALL_PERMISSIONS,
 	isPermission,
+	orderCompaniesOf,
 	type Permission,
 	type RoleRef,
 	withNeeds,
@@ -18,6 +20,8 @@ export interface Role {
 	isOwner: boolean;
 	/** What it allows; for Owner, every permission. */
 	permissions: Permission[];
+	/** Companies whose orders it reaches; empty for every company. */
+	companies: string[];
 	createdAt: string;
 	updatedAt: string;
 }
@@ -32,6 +36,7 @@ interface RoleRow {
 	description: string;
 	is_owner: number;
 	permissions: string;
+	companies: string | null;
 	created_at: string;
 	updated_at: string;
 }
@@ -45,6 +50,21 @@ function parsePermissions(json: string): Permission[] {
 	}
 }
 
+/** Known company names only, in the order companies are listed. */
+export function parseCompanies(json: string | null): string[] {
+	try {
+		const list = JSON.parse(json ?? "[]");
+		return Array.isArray(list) ? cleanCompanies(list) : [];
+	} catch {
+		return [];
+	}
+}
+
+export const cleanCompanies = (list: unknown[]) =>
+	[...new Set(list)].filter(
+		(name): name is string => typeof name === "string" && isCompanyName(name),
+	);
+
 const toRole = (row: RoleRow): Role => ({
 	id: row.id,
 	name: row.name,
@@ -52,6 +72,7 @@ const toRole = (row: RoleRow): Role => ({
 	isOwner: row.is_owner === 1,
 	permissions:
 		row.is_owner === 1 ? ALL_PERMISSIONS : parsePermissions(row.permissions),
+	companies: row.is_owner === 1 ? [] : parseCompanies(row.companies),
 	createdAt: row.created_at,
 	updatedAt: row.updated_at,
 });
@@ -109,6 +130,7 @@ export interface RoleInput {
 	name: string;
 	description: string;
 	permissions: Permission[];
+	companies: string[];
 }
 
 /** Adds a role (id null) or changes one; never the Owner role. */
@@ -116,16 +138,18 @@ export function saveRole(id: string | null, input: RoleInput): Role | null {
 	const db = getDb();
 	const now = nowIso();
 	const permissions = JSON.stringify(withNeeds(input.permissions));
+	const companies = JSON.stringify(cleanCompanies(input.companies));
 	if (!id) {
 		const newId = crypto.randomUUID();
 		db.query(
-			`INSERT INTO roles (id, name, description, is_owner, permissions, created_at, updated_at)
-			 VALUES ($id, $name, $description, 0, $permissions, $now, $now)`,
+			`INSERT INTO roles (id, name, description, is_owner, permissions, companies, created_at, updated_at)
+			 VALUES ($id, $name, $description, 0, $permissions, $companies, $now, $now)`,
 		).run({
 			id: newId,
 			name: input.name,
 			description: input.description,
 			permissions,
+			companies,
 			now,
 		});
 		return getRole(newId);
@@ -133,7 +157,7 @@ export function saveRole(id: string | null, input: RoleInput): Role | null {
 	const changed = db
 		.query(
 			`UPDATE roles SET name = $name, description = $description,
-			   permissions = $permissions, updated_at = $now
+			   permissions = $permissions, companies = $companies, updated_at = $now
 			 WHERE id = $id AND is_owner = 0`,
 		)
 		.run({
@@ -141,6 +165,7 @@ export function saveRole(id: string | null, input: RoleInput): Role | null {
 			name: input.name,
 			description: input.description,
 			permissions,
+			companies,
 			now,
 		});
 	return changed.changes ? getRole(id) : null;
@@ -222,6 +247,8 @@ export interface UserAccess {
 	isOwner: boolean;
 	/** Everything their roles allow together. */
 	permissions: Permission[];
+	/** Whose orders they see: null for every company's. */
+	orderCompanies: string[] | null;
 }
 
 /** What someone's roles add up to. */
@@ -237,6 +264,7 @@ export function accessOf(roles: Role[]): UserAccess {
 		permissions: isOwner
 			? ALL_PERMISSIONS
 			: withNeeds(roles.flatMap((role) => role.permissions)),
+		orderCompanies: orderCompaniesOf(roles),
 	};
 }
 

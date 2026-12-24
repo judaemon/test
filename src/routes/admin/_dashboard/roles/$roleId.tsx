@@ -21,11 +21,13 @@ import {
 	toastError,
 	toastSuccess,
 } from "~/components/admin/ui";
+import { COMPANIES } from "~/lib/cadets";
 import { editorCrumbs } from "~/lib/crumbs";
 import {
 	ALL_PERMISSIONS,
 	can,
 	canAny,
+	ORDER_PERMISSIONS,
 	type Permission,
 } from "~/lib/permissions";
 import { cn } from "~/lib/utils";
@@ -88,7 +90,23 @@ function RoleEditor() {
 		permissions: (role()?.permissions ??
 			copyOf()?.permissions ??
 			[]) as Permission[],
+		companies: [
+			...(role()?.companies ?? copyOf()?.companies ?? []),
+		] as string[],
+		/** "Only these companies" picked, even before any is ticked. */
+		someCompanies: Boolean(
+			(role()?.companies ?? copyOf()?.companies ?? []).length,
+		),
 	});
+	const reachesOrders = () =>
+		draft.permissions.some((key) => ORDER_PERMISSIONS.includes(key));
+	const toggleCompany = (name: string, on: boolean) =>
+		setDraft(
+			"companies",
+			COMPANIES.map((company) => company.name).filter((each) =>
+				each === name ? on : draft.companies.includes(each),
+			),
+		);
 	const [saving, setSaving] = createSignal(false);
 	const members = () => role()?.members ?? [];
 
@@ -106,6 +124,12 @@ function RoleEditor() {
 	const save = async (event: SubmitEvent) => {
 		event.preventDefault();
 		if (!editable()) return;
+		if (draft.someCompanies && reachesOrders() && !draft.companies.length) {
+			toastError(
+				new Error("Tick at least one company, or pick Every company."),
+			);
+			return;
+		}
 		setSaving(true);
 		try {
 			await saveRoleFn({
@@ -114,6 +138,7 @@ function RoleEditor() {
 					name: draft.name,
 					description: draft.description,
 					permissions: draft.permissions,
+					companies: draft.someCompanies ? draft.companies : [],
 				},
 			});
 			toastSuccess(isNew() ? "Role added." : "Changes saved.");
@@ -191,6 +216,76 @@ function RoleEditor() {
 						/>
 					</Field>
 				</section>
+
+				<Show when={!isOwnerRole()}>
+					<section aria-labelledby="role-companies">
+						<h2 id="role-companies" class="text-lg font-semibold">
+							Whose orders they see
+						</h2>
+						<p class="mt-0.5 text-sm text-petal-900/65">
+							What’s ticked under Orders below only reaches these companies’
+							orders, e.g. Alfa’s cash collector sees just Alfa’s orders.
+						</p>
+						<div class={cn(adminCard, "mt-3 grid gap-3 p-5")}>
+							<label class="flex cursor-pointer items-center gap-3 text-sm">
+								<input
+									type="radio"
+									name="role-companies"
+									class="size-4 accent-petal-700"
+									checked={!draft.someCompanies}
+									onChange={() => setDraft("someCompanies", false)}
+								/>
+								<span class="font-medium">Every company</span>
+							</label>
+							<label class="flex cursor-pointer items-center gap-3 text-sm">
+								<input
+									type="radio"
+									name="role-companies"
+									class="size-4 accent-petal-700"
+									checked={draft.someCompanies}
+									onChange={() => setDraft("someCompanies", true)}
+								/>
+								<span class="font-medium">Only these companies</span>
+							</label>
+							<Show when={draft.someCompanies}>
+								<div class="ml-7 flex flex-wrap gap-2">
+									<For each={COMPANIES}>
+										{(company) => (
+											<label
+												class={cn(
+													"flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors",
+													draft.companies.includes(company.name)
+														? "border-petal-700 bg-petal-50"
+														: "border-petal-100 hover:border-petal-300",
+												)}
+											>
+												<input
+													type="checkbox"
+													class="size-4 accent-petal-700"
+													checked={draft.companies.includes(company.name)}
+													onChange={(e) =>
+														toggleCompany(company.name, e.currentTarget.checked)
+													}
+												/>
+												<span
+													aria-hidden="true"
+													class="size-2.5 rounded-full ring-1 ring-black/15"
+													style={{ background: company.color }}
+												/>
+												{company.name}
+											</label>
+										)}
+									</For>
+								</div>
+								<Show when={!draft.companies.length}>
+									<p class="ml-7 text-xs text-petal-700">
+										Tick at least one company.
+									</p>
+								</Show>
+							</Show>
+						</div>
+					</section>
+				</Show>
 
 				<section aria-labelledby="role-permissions">
 					<div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">

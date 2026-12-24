@@ -1016,6 +1016,9 @@ const MIGRATIONS: (string | ((db: Database) => void))[] = [
 	`,
 	// Each event has its own landing page (the fully booked page).
 	eventLanding,
+	// A role can be kept to some companies' orders (e.g. Alfa's S4 sees only
+	// Alfa orders): a JSON list of company names, empty for every company.
+	`ALTER TABLE roles ADD COLUMN companies TEXT NOT NULL DEFAULT '[]';`,
 ];
 
 declare global {

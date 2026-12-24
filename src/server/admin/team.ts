@@ -6,6 +6,7 @@ import {
 	ALL_PERMISSIONS,
 	can,
 	isPermission,
+	ORDER_PERMISSIONS,
 	type Permission,
 	permissionInfo,
 	withNeeds,
@@ -22,6 +23,7 @@ import { staffActor } from "../order-actor";
 import {
 	accessOf,
 	accessOfUser,
+	cleanCompanies,
 	clearUserRoles,
 	deleteRole,
 	getRole,
@@ -54,17 +56,47 @@ function cantGiveMessage(missing: Permission[], what: string) {
 	return `${what} can do things you can’t (${names}${more}). Ask an owner.`;
 }
 
+const reachesOrders = (permissions: readonly Permission[]) =>
+	permissions.some((key) => ORDER_PERMISSIONS.includes(key));
+
+/**
+ * Nobody kept to some companies' orders can open up others': true when
+ * these permissions, kept to `companies` (null: every company), would see
+ * orders the actor can't.
+ */
+function seesMoreOrders(
+	actor: StaffUser,
+	permissions: readonly Permission[],
+	companies: readonly string[] | null,
+) {
+	if (!actor.orderCompanies || !reachesOrders(permissions)) return false;
+	if (!companies) return true;
+	return companies.some((name) => !actor.orderCompanies?.includes(name));
+}
+
+const roleSeesMore = (actor: StaffUser, role: Role) =>
+	seesMoreOrders(
+		actor,
+		role.permissions,
+		role.companies.length ? role.companies : null,
+	);
+
 /** Whether `actor` may hand this role out or take it away. */
 const canHandOut = (actor: StaffUser, role: Role) =>
 	role.isOwner
 		? actor.isOwner
-		: missingFrom(actor, role.permissions).length === 0;
+		: missingFrom(actor, role.permissions).length === 0 &&
+			!roleSeesMore(actor, role);
 
 /** Whether `actor` may change this person: they can't do more than the actor. */
 function canManagePerson(actor: StaffUser, targetId: string) {
 	if (actor.isOwner) return true;
 	const target = accessOfUser(targetId);
-	return !target.isOwner && missingFrom(actor, target.permissions).length === 0;
+	return (
+		!target.isOwner &&
+		missingFrom(actor, target.permissions).length === 0 &&
+		!seesMoreOrders(actor, target.permissions, target.orderCompanies)
+	);
 }
 
 // ── Staff ────────────────────────────────────────────────────────────────
@@ -250,6 +282,10 @@ function checkRoleChange(
 		const missing = missingFrom(actor, role.permissions);
 		if (missing.length)
 			throw new InputError(cantGiveMessage(missing, `The ${role.name} role`));
+		if (roleSeesMore(actor, role))
+			throw new InputError(
+				`The ${role.name} role sees orders of companies you can’t. Ask an owner.`,
+			);
 	}
 	return after.map((id) => roles.get(id) as Role);
 }
@@ -463,7 +499,8 @@ const toSummary = (actor: StaffUser, role: RoleWithMembers): RoleSummary => ({
 	canEdit:
 		can(actor, "roles.manage") &&
 		!role.isOwner &&
-		missingFrom(actor, role.permissions).length === 0,
+		missingFrom(actor, role.permissions).length === 0 &&
+		!roleSeesMore(actor, role),
 });
 
 export const listRolesAdmin = createServerFn({ method: "GET" }).handler(
@@ -508,6 +545,7 @@ export const getNewRoleAdmin = createServerFn({ method: "GET" })
 						name: copy.name,
 						description: copy.description,
 						permissions: copy.permissions.filter((key) => can(actor, key)),
+						companies: copy.companies,
 					}
 				: null,
 		};
@@ -533,6 +571,9 @@ export const saveRoleFn = createServerFn({ method: "POST" })
 				}),
 			),
 			permissions,
+			companies: Array.isArray(source.companies)
+				? cleanCompanies(source.companies)
+				: [],
 		};
 	})
 	.handler(async ({ data }) => {
@@ -547,6 +588,10 @@ export const saveRoleFn = createServerFn({ method: "POST" })
 			const missing = missingFrom(actor, before.permissions);
 			if (missing.length)
 				throw new InputError(cantGiveMessage(missing, "This role"));
+			if (roleSeesMore(actor, before))
+				throw new InputError(
+					"This role sees orders of companies you can’t. Ask an owner.",
+				);
 		}
 		const missing = missingFrom(actor, data.permissions);
 		if (missing.length)
@@ -555,6 +600,16 @@ export const saveRoleFn = createServerFn({ method: "POST" })
 			);
 		if (data.permissions.length === 0)
 			throw new InputError("Tick at least one thing this role can do.");
+		if (
+			seesMoreOrders(
+				actor,
+				data.permissions,
+				data.companies.length ? data.companies : null,
+			)
+		)
+			throw new InputError(
+				`Keep this role to your own companies’ orders: ${actor.orderCompanies?.join(", ")}.`,
+			);
 		if (roleNameTaken(data.name, data.id))
 			throw new InputError("Another role already has that name.");
 		const saved = saveRole(data.id, data);
@@ -569,6 +624,23 @@ export const saveRoleFn = createServerFn({ method: "POST" })
 				field: "Description",
 				from: before?.description ?? "",
 				to: saved.description,
+			});
+		const companiesText = (list: string[]) =>
+			list.length ? list.join(", ") : "Every company";
+		if (
+			before &&
+			companiesText(before.companies) !== companiesText(saved.companies)
+		)
+			changes.push({
+				field: "Whose orders",
+				from: companiesText(before.companies),
+				to: companiesText(saved.companies),
+			});
+		else if (!before && saved.companies.length)
+			changes.push({
+				field: "Whose orders",
+				from: "",
+				to: companiesText(saved.companies),
 			});
 		const was = new Set(before?.permissions ?? []);
 		const now = new Set(saved.permissions);
@@ -603,6 +675,10 @@ export const deleteRoleFn = createServerFn({ method: "POST" })
 		const missing = missingFrom(actor, role.permissions);
 		if (missing.length)
 			throw new InputError(cantGiveMessage(missing, "This role"));
+		if (roleSeesMore(actor, role))
+			throw new InputError(
+				"This role sees orders of companies you can’t. Ask an owner.",
+			);
 		deleteRole(data.id);
 		writeActivity(
 			"roles",

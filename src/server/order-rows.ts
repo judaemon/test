@@ -262,8 +262,14 @@ const placedDay = (createdAt: string) =>
  * The orders table, one row per bouquet: filtered, counted and cut into a
  * page here, so the page only ever holds what's on screen.
  */
-export function queryOrderRows(search: OrdersSearch): OrderRowsPage {
-	const { matching, options, summary, orderSummary } = filterOrderRows(search);
+export function queryOrderRows(
+	search: OrdersSearch,
+	companies: readonly string[] | null = null,
+): OrderRowsPage {
+	const { matching, options, summary, orderSummary } = filterOrderRows(
+		search,
+		companies,
+	);
 	const pageSize = search.perPage ?? DEFAULT_PAGE_SIZE;
 	const pageCount = Math.max(1, Math.ceil(matching.length / pageSize));
 	const page = Math.min(search.page ?? 1, pageCount);
@@ -286,17 +292,25 @@ export function queryOrderRows(search: OrdersSearch): OrderRowsPage {
 }
 
 /** Every bouquet the table's filters match, on all pages. */
-export const matchingOrderRows = (search: OrdersSearch) =>
-	filterOrderRows(search).matching;
+export const matchingOrderRows = (
+	search: OrdersSearch,
+	companies: readonly string[] | null = null,
+) => filterOrderRows(search, companies).matching;
 
-function filterOrderRows(search: OrdersSearch) {
+/** `companies`: only these companies' orders (Admin → Roles); null, all. */
+function filterOrderRows(
+	search: OrdersSearch,
+	companies: readonly string[] | null,
+) {
 	refreshArrangements();
 	const rows = withLatestRecipes(
 		listOrders({
 			search: search.q,
 			limit: 1_000_000,
 			eventId: viewedEvent().id,
-		}),
+		}).filter(
+			(order) => !companies || companies.includes(order.details.company),
+		),
 	)
 		.filter((order) => {
 			const day = placedDay(order.createdAt);
