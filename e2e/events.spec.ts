@@ -243,6 +243,28 @@ test("a past event is a click away, with a way back", async () => {
 	await expect(admin.getByText("Cruz").first()).toBeVisible();
 });
 
+test("pointing at an event in the picker highlights only that one", async () => {
+	await picker(admin).click();
+	const summer = admin.getByRole("option", { name: /Summer Ball/ });
+	const spring = admin.getByRole("option", { name: /Spring Ball/ });
+	const highlighted = /(^|\s)bg-petal-100(\s|$)/;
+	for (const [on, off] of [
+		[spring, summer],
+		[summer, spring],
+	]) {
+		await on.hover();
+		await expect(on).toHaveClass(highlighted);
+		await expect(off).not.toHaveClass(highlighted);
+	}
+	// The arrow keys carry on from the row pointed at, and Enter picks it.
+	await admin.keyboard.press("ArrowDown");
+	await expect(spring).toHaveClass(highlighted);
+	await expect(summer).not.toHaveClass(highlighted);
+	await admin.keyboard.press("Enter");
+	await expect(picker(admin)).toHaveAccessibleName(/Spring Ball, done/);
+	await pickEvent(admin, /Summer Ball/);
+});
+
 test("the event in view follows you to every page of orders", async () => {
 	await pickEvent(admin, /Spring Ball/);
 	for (const path of [

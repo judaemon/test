@@ -2,6 +2,7 @@ import * as PopoverPrimitive from "@kobalte/core/popover";
 import { Link, useRouter } from "@tanstack/solid-router";
 import {
 	createEffect,
+	createMemo,
 	createSignal,
 	createUniqueId,
 	For,
@@ -251,13 +252,16 @@ export function EventPicker(props: {
 		props.data.needsChoice ? undefined : (props.data.viewingId ?? NO_EVENT);
 
 	const results = () => matching(choices(props.data), query());
-	const groups = () =>
-		(["current", "upcoming", "done", "none"] as const)
+	// Kept, not rebuilt on each read: rows find their place in `flat` by identity.
+	const groups = createMemo(() => {
+		const list = results();
+		return (["current", "upcoming", "done", "none"] as const)
 			.map((key) => ({
 				key,
-				items: results().filter((choice) => choice.status === key),
+				items: list.filter((choice) => choice.status === key),
 			}))
 			.filter((group) => group.items.length > 0);
+	});
 	// The flat order the arrow keys walk, same as the groups show.
 	const flat = () => groups().flatMap((group) => group.items);
 	const optionId = (id: string) => `${listId}-${id}`;
