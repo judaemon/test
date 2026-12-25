@@ -727,13 +727,17 @@ function OrdersPage() {
 							onChange={(e) =>
 								setSearch({
 									sort:
-										e.currentTarget.value === "oldest" ? "oldest" : undefined,
+										e.currentTarget.value === "oldest" ||
+										e.currentTarget.value === "bouquet"
+											? e.currentTarget.value
+											: undefined,
 								})
 							}
 							class={cn(adminInput, "h-9 w-auto py-0 pr-8 sm:h-9")}
 						>
 							<option value="newest">Latest order on top</option>
 							<option value="oldest">First order on top</option>
+							<option value="bouquet">Bouquet name (A–Z)</option>
 						</select>
 					</label>
 				</div>

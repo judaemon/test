@@ -31,8 +31,11 @@ export interface OrdersSearch {
 	q?: string;
 	/** "count": the cards above the table count cancelled orders too. */
 	cancelled?: "count";
-	/** Latest order on top unless "oldest". */
-	sort?: "oldest";
+	/**
+	 * Latest order on top unless "oldest"; "bouquet" puts the same bouquet
+	 * design and color side by side, latest first within each.
+	 */
+	sort?: "oldest" | "bouquet";
 	/** "table": only the table, filling the screen, for keeping an eye on orders. */
 	view?: "table";
 	page?: number;
@@ -102,7 +105,10 @@ export function validateOrdersSearch(
 		to: date("to"),
 		q: typeof q === "string" && q.trim() ? q.trim().slice(0, 80) : undefined,
 		cancelled: search.cancelled === "count" ? "count" : undefined,
-		sort: search.sort === "oldest" ? "oldest" : undefined,
+		sort:
+			search.sort === "oldest" || search.sort === "bouquet"
+				? search.sort
+				: undefined,
 		view: search.view === "table" ? "table" : undefined,
 		page: Number.isInteger(page) && page > 1 ? page : undefined,
 		perPage: (PAGE_SIZES as readonly number[]).includes(perPage)

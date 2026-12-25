@@ -390,8 +390,16 @@ function filterOrderRows(
 			const order =
 				Number(a.order.number) - Number(b.order.number) ||
 				a.order.createdAt.localeCompare(b.order.createdAt);
+			// The same design and color side by side.
+			const bouquet =
+				search.sort === "bouquet"
+					? a.line.title.localeCompare(b.line.title) ||
+						a.line.sku.localeCompare(b.line.sku) ||
+						a.line.colorName.localeCompare(b.line.colorName)
+					: 0;
 			// An order's bouquets stay in their own order either way.
 			return (
+				bouquet ||
 				(search.sort === "oldest" ? order : -order) ||
 				a.index - b.index ||
 				a.unit - b.unit
