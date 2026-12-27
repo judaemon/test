@@ -13,6 +13,8 @@ import {
 	type ListSection,
 	OrderList,
 	OrderTable,
+	receivedOf,
+	totalOf,
 	useMoney,
 	useReport,
 } from "~/components/admin/reports";
@@ -85,13 +87,6 @@ function BattalionsReport() {
 		counted().filter((order) => !battalionOf(order.company)),
 	);
 
-	const total = (orders: ReportOrder[]) =>
-		orders.reduce((sum, order) => sum + order.total, 0);
-	const collected = (orders: ReportOrder[]) =>
-		orders.reduce(
-			(sum, order) => sum + Math.min(order.received, order.total),
-			0,
-		);
 	const paidLabel = () =>
 		paid() === "paid" ? " · paid" : paid() === "unpaid" ? " · not paid" : "";
 
@@ -207,7 +202,7 @@ function BattalionsReport() {
 									{count(b.orders.length, "order")} ·{" "}
 									{count(bouquetCount(b.orders), "bouquet")} ·{" "}
 									<strong class="font-semibold">
-										{money(total(b.orders))}
+										{money(totalOf(b.orders))}
 									</strong>
 								</p>
 							</div>
@@ -251,7 +246,7 @@ function BattalionsReport() {
 													{company.orders.length}
 												</td>
 												<td class="py-2 text-right tabular-nums">
-													{money(total(company.orders))}
+													{money(totalOf(company.orders))}
 												</td>
 											</tr>
 										)}
@@ -272,14 +267,14 @@ function BattalionsReport() {
 											{b.orders.filter(isPaid).length}/{b.orders.length}
 										</td>
 										<td class="py-2 text-right tabular-nums">
-											{money(total(b.orders))}
+											{money(totalOf(b.orders))}
 										</td>
 									</tr>
 								</tfoot>
 							</table>
 							<p class="mt-2 text-xs tabular-nums text-petal-900/60">
-								Collected {money(collected(b.orders))} of{" "}
-								{money(total(b.orders))}
+								Collected {money(receivedOf(b.orders))} of{" "}
+								{money(totalOf(b.orders))}
 							</p>
 						</section>
 					)}
@@ -297,7 +292,7 @@ function BattalionsReport() {
 							{b.name}
 							<span class="font-sans text-sm font-normal text-petal-900/60">
 								{count(b.orders.length, "order")}
-								{paidLabel()} · {money(total(b.orders))}
+								{paidLabel()} · {money(totalOf(b.orders))}
 							</span>
 						</h2>
 						<For each={b.companies}>
@@ -314,7 +309,7 @@ function BattalionsReport() {
 										<span class="font-normal text-petal-900/60">
 											· {count(company.orders.length, "order")} ·{" "}
 											{count(bouquetCount(company.orders), "bouquet")} ·{" "}
-											{money(total(company.orders))}
+											{money(totalOf(company.orders))}
 										</span>
 									</h3>
 									<Show

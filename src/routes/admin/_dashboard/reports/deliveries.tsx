@@ -2,8 +2,11 @@ import { createFileRoute, Link } from "@tanstack/solid-router";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import {
+	count,
 	FilterTabs,
 	isPaid,
+	receivedOf,
+	totalOf,
 	useMoney,
 	useReport,
 } from "~/components/admin/reports";
@@ -342,6 +345,11 @@ function Deliveries() {
 		isCancelled(order) ? 0 : Math.max(0, order.total - order.received);
 	const bouquetCount = (rows: Row[]) =>
 		rows.reduce((sum, row) => sum + row.line.quantity, 0);
+	/** Everything listed for a company, when it's spread over several days. */
+	const rowsOfCompany = (company: string) => {
+		const own = groups().filter((group) => group.company === company);
+		return own.length > 1 ? own.flatMap((group) => group.rows) : undefined;
+	};
 	const dayLabel = (date: string) =>
 		date === ALL
 			? "All dates"
@@ -606,27 +614,57 @@ function Deliveries() {
 										</Show>
 									</h3>
 								</div>
-								<p class="text-sm tabular-nums text-petal-900/70 print:text-[9pt] print:text-black">
-									{ordersOf(group.rows).length}{" "}
-									{ordersOf(group.rows).length === 1 ? "order" : "orders"} ·{" "}
-									{bouquetCount(group.rows)}{" "}
-									{bouquetCount(group.rows) === 1 ? "bouquet" : "bouquets"}
-									<Show
-										when={ordersOf(group.rows).reduce(
-											(sum, o) => sum + owed(o),
-											0,
-										)}
-									>
-										{(total) => (
-											<>
-												{" · "}
-												<strong class="font-semibold">{money(total())}</strong>{" "}
-												to collect
-											</>
-										)}
-									</Show>
-								</p>
+								<Show when={!pagePerCompany()}>
+									<p class="text-sm tabular-nums text-petal-900/70 print:text-[9pt] print:text-black">
+										{ordersOf(group.rows).length}{" "}
+										{ordersOf(group.rows).length === 1 ? "order" : "orders"} ·{" "}
+										{bouquetCount(group.rows)}{" "}
+										{bouquetCount(group.rows) === 1 ? "bouquet" : "bouquets"}
+										<Show
+											when={ordersOf(group.rows).reduce(
+												(sum, o) => sum + owed(o),
+												0,
+											)}
+										>
+											{(total) => (
+												<>
+													{" · "}
+													<strong class="font-semibold">
+														{money(total())}
+													</strong>{" "}
+													to collect
+												</>
+											)}
+										</Show>
+									</p>
+								</Show>
 							</header>
+							<Show when={pagePerCompany()}>
+								<GroupTotals
+									orders={ordersOf(group.rows)}
+									bouquets={bouquetCount(group.rows)}
+								/>
+								{/* A page is one day's; say what the company's other days bring it to. */}
+								<Show when={rowsOfCompany(group.company)} keyed>
+									{(rows) => (
+										<p class="-mt-1 mb-3 text-sm tabular-nums text-petal-900/70 print:mb-[3mm] print:text-[9pt] print:text-black">
+											{companyLabel(group.company)}, all days in this list:{" "}
+											{count(ordersOf(rows).length, "order")} ·{" "}
+											{count(bouquetCount(rows), "bouquet")} ·{" "}
+											{money(
+												totalOf(
+													ordersOf(rows).filter((order) => !isCancelled(order)),
+												),
+											)}{" "}
+											total ·{" "}
+											{money(
+												ordersOf(rows).reduce((sum, o) => sum + owed(o), 0),
+											)}{" "}
+											to collect
+										</p>
+									)}
+								</Show>
+							</Show>
 							<div class="overflow-x-auto print:overflow-visible">
 								<table class="w-full min-w-[720px] text-left text-sm print:min-w-0 print:text-[9pt]">
 									<thead class="text-xs uppercase tracking-wide text-petal-900/55 print:text-[7.5pt] print:text-black/70">
@@ -794,6 +832,52 @@ function Deliveries() {
 				</Show>
 			</Show>
 		</section>
+	);
+}
+
+/**
+ * What a company's own page adds up to, at the top of it. Cancelled orders
+ * count as listed, but their money isn't owed, so it's left out.
+ */
+function GroupTotals(props: { orders: ReportOrder[]; bouquets: number }) {
+	const money = useMoney();
+	const active = () =>
+		props.orders.filter((order) => order.status !== "cancelled");
+	const figures = () => [
+		{ label: "Orders", value: String(props.orders.length) },
+		{ label: "Bouquets", value: String(props.bouquets) },
+		...(active().length
+			? [
+					{
+						label:
+							active().length < props.orders.length
+								? "Total (not cancelled)"
+								: "Total",
+						value: money(totalOf(active())),
+					},
+					{ label: "Received", value: money(receivedOf(active())) },
+					{
+						label: "To collect",
+						value: money(totalOf(active()) - receivedOf(active())),
+					},
+				]
+			: []),
+	];
+	return (
+		<dl class="mb-3 flex flex-wrap gap-x-8 gap-y-2 print:mb-[3mm] print:gap-x-[10mm]">
+			<For each={figures()}>
+				{(figure) => (
+					<div>
+						<dt class="text-xs text-petal-900/65 print:text-[8pt] print:text-black/70">
+							{figure.label}
+						</dt>
+						<dd class="text-lg font-semibold tabular-nums leading-tight print:text-[13pt]">
+							{figure.value}
+						</dd>
+					</div>
+				)}
+			</For>
+		</dl>
 	);
 }
 

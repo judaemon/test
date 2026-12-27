@@ -76,6 +76,14 @@ export const bouquetCount = (orders: ReportOrder[]) =>
 		0,
 	);
 
+/** What the orders come to. */
+export const totalOf = (orders: ReportOrder[]) =>
+	orders.reduce((sum, order) => sum + order.total, 0);
+
+/** Money in hand for the orders: paid ones, plus down payments. */
+export const receivedOf = (orders: ReportOrder[]) =>
+	orders.reduce((sum, order) => sum + Math.min(order.received, order.total), 0);
+
 /** One block of orders in the list; a whole report has one per row. */
 export interface ListSection {
 	heading?: string;
@@ -268,6 +276,115 @@ export function CollectedBar() {
 				/>
 			</div>
 		</div>
+	);
+}
+
+/** Each company's orders and money, with a total; a row lists its orders. */
+export function CompanyTotals(props: { list: OrderListState; class?: string }) {
+	const report = useReport();
+	const money = useMoney();
+	const rows = createMemo(() => {
+		const byId = new Map(report().orders.map((order) => [order.id, order]));
+		const ordersIn = (group: OrderGroup) =>
+			group.orderIds.flatMap((id) => byId.get(id) ?? []);
+		return [
+			...report().byCompany.map((row) => ({ row, orders: ordersIn(row) })),
+			{ row: undefined, orders: ordersIn(report().active) },
+		];
+	});
+	return (
+		<section
+			class={cn(adminCard, "p-5 print:break-inside-avoid", props.class)}
+			aria-labelledby="company-totals"
+		>
+			<ReportHeading
+				id="company-totals"
+				title="Totals per company"
+				onOpen={() =>
+					props.list.showRows("Orders per company", report().byCompany)
+				}
+			/>
+			<table class="stack-table w-full text-left text-sm">
+				<thead class="text-xs uppercase tracking-wide text-petal-900/55">
+					<tr>
+						<th class="pb-2 pr-3 font-medium">Company</th>
+						<th class="pb-2 pr-3 text-right font-medium">Orders</th>
+						<th class="pb-2 pr-3 text-right font-medium">Bouquets</th>
+						<th class="pb-2 pr-3 text-right font-medium">Total</th>
+						<th class="pb-2 pr-3 text-right font-medium">Received</th>
+						<th class="pb-2 text-right font-medium">To collect</th>
+					</tr>
+				</thead>
+				<tbody>
+					<For each={rows()}>
+						{({ row, orders }) => {
+							const open = () =>
+								row
+									? props.list.show(`Company: ${row.label}`, row)
+									: props.list.showRows(
+											"Orders per company",
+											report().byCompany,
+										);
+							const cell =
+								"py-2 pr-3 tabular-nums md:text-right print:text-right";
+							return (
+								<tr
+									class={cn(
+										row
+											? "border-t border-petal-100"
+											: "border-t-2 border-petal-200 font-semibold",
+										orders.length &&
+											"cursor-pointer transition-colors hover:bg-petal-50",
+									)}
+									onClick={() => orders.length && open()}
+								>
+									<td data-wide class="py-2 pr-3 font-medium">
+										{/* A real button, so the row opens from the keyboard too. */}
+										<button
+											type="button"
+											disabled={!orders.length}
+											onClick={(event) => {
+												event.stopPropagation();
+												open();
+											}}
+											class={cn(
+												drill,
+												"flex items-center gap-2 disabled:pointer-events-none",
+											)}
+										>
+											<Show when={row?.color}>
+												{(color) => (
+													<ColorSwatch color={color()} class="size-3" />
+												)}
+											</Show>
+											{row?.label ?? "All companies"}
+										</button>
+									</td>
+									<td data-label="Orders" class={cn(cell, "font-semibold")}>
+										{orders.length}
+									</td>
+									<td data-label="Bouquets" class={cell}>
+										{bouquetCount(orders)}
+									</td>
+									<td data-label="Total" class={cn(cell, "font-semibold")}>
+										{money(totalOf(orders))}
+									</td>
+									<td data-label="Received" class={cell}>
+										{money(receivedOf(orders))}
+									</td>
+									<td
+										data-label="To collect"
+										class={cn(cell, "md:pr-0 print:pr-0")}
+									>
+										{money(totalOf(orders) - receivedOf(orders))}
+									</td>
+								</tr>
+							);
+						}}
+					</For>
+				</tbody>
+			</table>
+		</section>
 	);
 }
 

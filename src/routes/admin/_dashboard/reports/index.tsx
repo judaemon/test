@@ -4,6 +4,7 @@ import { createMemo, For, type JSX } from "solid-js";
 import {
 	bouquetCount,
 	CollectedBar,
+	CompanyTotals,
 	count,
 	createOrderList,
 	isPaid,
@@ -82,7 +83,9 @@ function ReportSummary() {
 				/>
 			</dl>
 
-			<h2 class="mb-3 font-semibold">Reports</h2>
+			<CompanyTotals list={list} class="mb-8" />
+
+			<h2 class="mb-3 font-semibold print:hidden">Reports</h2>
 			<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 print:hidden">
 				<ReportCard
 					to="/admin/reports/money"
